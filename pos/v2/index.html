@@ -95,13 +95,16 @@ function navPage(p){if(!canSee(p)){toast("Your staff role does not have access t
 async function rows(table,cols="*"){const {data,error}=await db.from(table).select(cols).eq("restaurant_id",RID);if(error)throw error;return data||[]}
 async function loadAll(){
  setSync("Syncing…");
- const [c,m,o,t,iv,ex,em,at,pr,lo,pa]=await Promise.all([
+ const [c,m,o,t,iv,ex,em,at,pr,lo,pa,st]=await Promise.all([
  rows("pos_menu_categories"),rows("pos_menu_items","*,pos_menu_categories(name)"),
  rows("pos_orders","*,pos_order_items(*)"),rows("pos_dining_tables"),rows("inventory_items"),
  rows("expenses"),rows("pos_employees"),rows("pos_attendance"),rows("pos_payroll","*,pos_employees(name,employee_code)"),
- rows("pos_loyalty_customers"),rows("pos_payments")
+ rows("pos_loyalty_customers"),rows("pos_payments"),
+ db.from("pos_settings").select("settings").eq("restaurant_id",RID).maybeSingle()
  ]);
+ if(st.error)throw st.error;
  cats=c;menu=m;orders=o.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));tables=t;inventory=iv;expenses=ex;employees=em;attendance=at;payroll=pr;loyalty=lo;payments=pa;
+ if(st.data?.settings){settings={...settings,...st.data.settings,restaurant:st.data.settings.restaurant_name||"Bang'wi Pan Asian Bistro",tax:Number(st.data.settings.default_gst||0)}}
  setSync("Cloud synced");render();
 }
 async function loadMembership(u){
@@ -157,7 +160,7 @@ function renderOrders(){
 function orderRows(list){return list.map(o=>'<tr><td><b>#'+o.order_number+'</b></td><td>'+new Date(o.created_at).toLocaleString("en-IN")+'</td><td>'+esc(o.order_type)+'<div class="muted">'+esc(o.notes||"")+'</div></td><td>'+esc(o.customer_name||"Walk-in")+'</td><td>'+(o.pos_order_items||[]).length+'</td><td>'+statusTag(o.status)+'</td><td>'+statusTag(o.payment_status)+'</td><td>'+money(o.total)+'</td><td><div class="actions"><button class="btn small" data-bill="'+o.id+'">Bill</button><button class="btn small" data-print="'+o.id+'">Print</button></div></td></tr>').join("")}
 function renderKitchen(){
  const active=orders.filter(o=>["new","preparing","ready"].includes(o.status));
- $("#view").innerHTML=pageHead("Kitchen display system","Live tickets · Updated across signed-in terminals",'<span class="tag green">Live queue</span>')+'<div class="kitchen">'+(active.length?active.map(o=>'<article class="ticket"><div class="tickethead"><div><h3>Order #'+o.order_number+'</h3><small class="muted">'+new Date(o.created_at).toLocaleTimeString("en-IN")+' · '+esc(o.order_type)+'</small></div>'+statusTag(o.status)+'</div><ul>'+(o.pos_order_items||[]).map(i=>'<li><b>'+i.quantity+' × '+esc(i.item_name)+'</b>'+(i.notes?'<div class="muted">'+esc(i.notes)+'</div>':"")+'</li>').join("")+'</ul><div class="ticketfoot">'+(o.status==="new"?'<button class="btn small gold" data-status="'+o.id+'" data-value="preparing">Start preparing</button>':"")+(o.status==="preparing"?'<button class="btn small gold" data-status="'+o.id+'" data-value="ready">Mark ready</button>':"")+(o.status==="ready"?'<button class="btn small" data-status="'+o.id+'" data-value="completed">Served</button>':"")+'<button class="btn small" data-print="'+o.id+'">Print KOT</button></div></article>').join(""):'<div class="panel empty">No active kitchen tickets. New orders will appear here.</div>')+'</div>';
+ $("#view").innerHTML=pageHead("Kitchen display system","Live tickets · Updated across signed-in terminals",'<span class="tag green">Live queue</span>')+'<div class="kitchen">'+(active.length?active.map(o=>'<article class="ticket"><div class="tickethead"><div><h3>Order #'+o.order_number+'</h3><small class="muted">'+new Date(o.created_at).toLocaleTimeString("en-IN")+' · '+esc(o.order_type)+'</small></div>'+statusTag(o.status)+'</div><ul>'+(o.pos_order_items||[]).map(i=>'<li><b>'+i.quantity+' × '+esc(i.item_name)+'</b>'+(i.notes?'<div class="muted">'+esc(i.notes)+'</div>':"")+'</li>').join("")+'</ul><div class="ticketfoot">'+(o.status==="new"?'<button class="btn small gold" data-status="'+o.id+'" data-value="preparing">Start preparing</button>':"")+(o.status==="preparing"?'<button class="btn small gold" data-status="'+o.id+'" data-value="ready">Mark ready</button>':"")+(o.status==="ready"?'<button class="btn small" data-status="'+o.id+'" data-value="completed">Served</button>':"")+'<button class="btn small" data-kot="'+o.id+'">Print KOT</button></div></article>').join(""):'<div class="panel empty">No active kitchen tickets. New orders will appear here.</div>')+'</div>';
 }
 async function updateStatus(id,value){const {error}=await db.from("pos_orders").update({status:value}).eq("id",id);if(error)throw error;toast("Order status updated.");await loadAll()}
 function renderTables(){
@@ -240,13 +243,14 @@ document.addEventListener("click",async e=>{
  const att=e.target.closest("[data-attendance]");if(att){modalFor("attendance",att.dataset.attendance);return}
  const st=e.target.closest("[data-status]");if(st){try{await updateStatus(st.dataset.status,st.dataset.value)}catch(err){toast(err.message)}return}
  const bill=e.target.closest("[data-bill]");if(bill){takePayment(bill.dataset.bill);return}
- const print=e.target.closest("[data-print]");if(print){printReceipt(print.dataset.print);return}
+ const kot=e.target.closest("[data-kot]");if(kot){printReceipt(kot.dataset.kot,true);return}
+ const print=e.target.closest("[data-print]");if(print){printReceipt(print.dataset.print,false);return}
  const close=e.target.closest("#modalClose");if(close){closeModal();return}
  if(e.target.id==="placeOrder"){await placeOrder();return}
  if(e.target.id==="clearCart"){cart=[];renderPOS();return}
  if(e.target.id==="refresh"){try{await loadAll();toast("POS data refreshed.")}catch(err){toast(err.message)}return}
  if(e.target.id==="signout"){await db.auth.signOut();location.reload();return}
- if(e.target.id==="saveSettings"){settings.restaurant=$("#settingName").value;settings.tax=Number($("#settingTax").value);toast("Settings saved for this session. Outlet-wide persistent settings are pending.");return}
+ if(e.target.id==="saveSettings"){settings.restaurant=$("#settingName").value;settings.tax=Number($("#settingTax").value);const {error}=await db.from("pos_settings").upsert({restaurant_id:RID,settings:{restaurant_name:settings.restaurant,default_gst:settings.tax,currency:"INR",receipt_width:58},updated_by:user.id,updated_at:stamp()},{onConflict:"restaurant_id"});if(error)toast(error.message);else toast("Outlet settings saved to cloud.");return}
 });
 document.addEventListener("submit",async e=>{if(e.target.id==="loginForm"){await signIn(e)}else if(e.target.id==="recordForm"){e.preventDefault();if(e.target.dataset.kind==="payment")await recordPayment(e.target);else await submitRecord(e.target)}});
 document.addEventListener("input",e=>{
