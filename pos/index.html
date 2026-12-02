@@ -330,6 +330,33 @@ let bangwiCloudSaveTimer = null;
 let bangwiCloudReady = false;
 let bangwiCloudSaving = false;
 let bangwiCloudLastError = "";
+let bangwiMembershipRole = null;
+
+async function bangwiLoadMembership(user) {
+  const { data, error } = await bangwiSupabase
+    .from("restaurant_memberships")
+    .select("role, active")
+    .eq("restaurant_id", BANGWI_CLOUD_CONFIG.RESTAURANT_ID)
+    .eq("user_id", user.id)
+    .eq("active", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("This account is not an active Bang'wi POS staff member. Ask the owner to add your account.");
+  bangwiMembershipRole = data.role;
+  const roleSelect = document.getElementById("role");
+  if (roleSelect) {
+    const permitted = data.role === "owner" || data.role === "manager"
+      ? ["cashier", "owner", "kitchen"]
+      : [data.role];
+    [...roleSelect.options].forEach(option => {
+      option.disabled = !permitted.includes(option.value);
+      option.hidden = !permitted.includes(option.value);
+    });
+    roleSelect.value = data.role === "owner" || data.role === "manager" ? "owner" : data.role;
+    roleSelect.disabled = data.role !== "owner" && data.role !== "manager";
+  }
+  return data;
+}
 
 function bangwiSetCloudStatus(message, color) {
   const el = document.getElementById("cloudStatus");
@@ -411,6 +438,7 @@ async function bangwiSignIn() {
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
     bangwiCloudUser = data.user;
+    await bangwiLoadMembership(data.user);
     const { data: row, error: readError } = await client.from("restaurant_state")
       .select("data").eq("restaurant_id", BANGWI_CLOUD_CONFIG.RESTAURANT_ID).maybeSingle();
     if (readError) throw readError;
@@ -443,6 +471,136 @@ async function bangwiSignOut() {
   if (bangwiSupabase) await bangwiSupabase.auth.signOut();
   location.reload();
 }
+async function bangwiLoadPosData() {
+  const rid = BANGWI_CLOUD_CONFIG.RESTAURANT_ID;
+  const [{ data: cats, error: catErr }, { data: items, error: itemErr }, { data: rows, error: orderErr }] = await Promise.all([
+    bangwiSupabase.from("pos_menu_categories").select("id,name,sort_order,active").eq("restaurant_id",rid).eq("active",true).order("sort_order"),
+    bangwiSupabase.from("pos_menu_items").select("id,name,price,photo_url,available,sort_order,category_id,pos_menu_categories(name)").eq("restaurant_id",rid).order("sort_order"),
+    bangwiSupabase.from("pos_orders").select("id,order_number,order_type,status,payment_status,payment_method,customer_name,customer_phone,subtotal,discount,tax,total,notes,created_at,pos_order_items(item_name,quantity,unit_price,line_total,kitchen_status)").eq("restaurant_id",rid).order("created_at",{ascending:false}).limit(500)
+  ]);
+  if (catErr) throw catErr; if (itemErr) throw itemErr; if (orderErr) throw orderErr;
+  if (Array.isArray(items) && items.length) {
+    menu = items.map((x,i)=>({
+      id: Number(x.sort_order)||i+1, dbId:x.id,
+      cat:x.pos_menu_categories?.name || "Uncategorised",
+      name:x.name, price:Number(x.price), photo:x.photo_url||"",
+      active:!!x.available, outOfStock:!x.available
+    }));
+    categories = [...new Set((cats||[]).map(x=>x.name).concat(menu.map(x=>x.cat)))];
+  }
+  if (Array.isArray(rows)) {
+    orders = rows.map(x=>({
+      id:x.id, orderNumber:x.order_number, date:x.created_at,
+      type:x.order_type==="dine_in"?"Dine-in":x.order_type==="delivery"?"Delivery":"Takeaway",
+      table:x.notes||"—", customer:x.customer_name||"", customerMobile:x.customer_phone||"",
+      payment:x.payment_status==="unpaid"?"Unpaid":(x.payment_method||"cash").toUpperCase(),
+      status:x.status==="completed"?"Billed":x.status[0].toUpperCase()+x.status.slice(1),
+      items:(x.pos_order_items||[]).map(i=>({name:i.item_name,qty:Number(i.quantity),price:Number(i.unit_price)})),
+      calc:{sub:Number(x.subtotal),disc:Number(x.discount),tax:Number(x.tax),total:Number(x.total),rate:0}
+    }));
+  }
+  localStorage.setItem("bw3_menu",JSON.stringify(menu));
+  localStorage.setItem("bw3_categories",JSON.stringify(categories));
+  localStorage.setItem("bw3_orders",JSON.stringify(orders));
+}
+let bangwiRealtimeChannel = null;
+function bangwiStartRealtime() {
+  if (!bangwiSupabase || bangwiRealtimeChannel) return;
+  const rid=BANGWI_CLOUD_CONFIG.RESTAURANT_ID;
+  bangwiRealtimeChannel=bangwiSupabase.channel("bangwi-pos-live")
+    .on("postgres_changes",{event:"*",schema:"public",table:"pos_orders",filter:"restaurant_id=eq."+rid},()=>window.bangwiRefreshOrders?.())
+    .on("postgres_changes",{event:"*",schema:"public",table:"pos_order_items"},()=>window.bangwiRefreshOrders?.())
+    .subscribe();
+}
+window.bangwiRefreshOrders = async function() {
+  if (!bangwiCloudReady) return;
+  try {
+    const {data,error}=await bangwiSupabase.from("pos_orders")
+      .select("id,order_number,order_type,status,payment_status,payment_method,customer_name,customer_phone,subtotal,discount,tax,total,notes,created_at,pos_order_items(item_name,quantity,unit_price,line_total,kitchen_status)")
+      .eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).order("created_at",{ascending:false}).limit(500);
+    if(error) throw error;
+    orders=(data||[]).map(x=>({
+      id:x.id,orderNumber:x.order_number,date:x.created_at,
+      type:x.order_type==="dine_in"?"Dine-in":x.order_type==="delivery"?"Delivery":"Takeaway",
+      table:x.notes||"—",customer:x.customer_name||"",customerMobile:x.customer_phone||"",
+      payment:x.payment_status==="unpaid"?"Unpaid":(x.payment_method||"cash").toUpperCase(),
+      status:x.status==="completed"?"Billed":x.status[0].toUpperCase()+x.status.slice(1),
+      items:(x.pos_order_items||[]).map(i=>({name:i.item_name,qty:Number(i.quantity),price:Number(i.unit_price)})),
+      calc:{sub:Number(x.subtotal),disc:Number(x.discount),tax:Number(x.tax),total:Number(x.total),rate:0}
+    }));
+    localStorage.setItem("bw3_orders",JSON.stringify(orders));
+    if(typeof window.bangwiRenderOrders==="function") window.bangwiRenderOrders();
+    if(typeof window.bangwiRenderKitchen==="function") window.bangwiRenderKitchen();
+    if(typeof window.bangwiRenderOverview==="function") window.bangwiRenderOverview();
+  } catch(e) { console.error("Bang'wi live order refresh:",e); }
+};
+window.bangwiCreateOrder = async function(order) {
+  const orderType=order.type==="Dine-in"||order.type==="QR order"?(order.table&&order.table!=="—"?"dine_in":"takeaway"):order.type==="Delivery"?"delivery":"takeaway";
+  const payment=order.payment==="UPI"?"upi":order.payment==="Card"?"card":order.payment==="Cash"?"cash":"other";
+  const paymentStatus=order.status==="New"?"unpaid":(order.payment==="Unpaid"?"unpaid":"paid");
+  const c=order.calc;
+  const payload=order.items.map(x=>({item_name:x.name,quantity:x.qty,unit_price:x.price,tax_rate:0,line_total:x.price*x.qty}));
+  const {data,error}=await bangwiSupabase.rpc("create_pos_order",{
+    p_order_type:orderType,p_table_label:order.table,p_customer_name:order.customer,p_customer_phone:order.customerMobile,
+    p_subtotal:c.sub,p_discount:c.disc,p_tax:c.tax,p_total:c.total,p_payment_method:payment,p_payment_status:paymentStatus,p_items:payload
+  });
+  if(error) throw error;
+  if(order.status==="Billed"){
+    const {error:updateError}=await bangwiSupabase.from("pos_orders").update({status:"completed"}).eq("id",data.id);
+    if(updateError) throw updateError;
+  }
+  await window.bangwiRefreshOrders();
+  return data;
+};
+window.bangwiUpdateOrderStatus = async function(id,status) {
+  const map={New:"new",Preparing:"preparing",Ready:"ready",Completed:"completed",Billed:"completed"};
+  const {error}=await bangwiSupabase.from("pos_orders").update({status:map[status]||"new"}).eq("id",id);
+  if(error) throw error;
+  await window.bangwiRefreshOrders();
+};
+
+window.bangwiCloudReadyCheck = () => bangwiCloudReady;
+window.bangwiSyncMenu = async function() {
+  if (!bangwiCloudReady || !bangwiSupabase) return;
+  const rid=BANGWI_CLOUD_CONFIG.RESTAURANT_ID;
+  try {
+    const categoryRows=categories.map((name,index)=>({restaurant_id:rid,name,sort_order:index,active:true}));
+    if(categoryRows.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_categories").upsert(categoryRows,{onConflict:"restaurant_id,name"});
+      if(error) throw error;
+    }
+    const {data:catRows,error:catErr}=await bangwiSupabase.from("pos_menu_categories").select("id,name").eq("restaurant_id",rid);
+    if(catErr) throw catErr;
+    const catIds=new Map((catRows||[]).map(x=>[x.name,x.id]));
+    const payload=menu.map((x,index)=>{
+      if(!x.dbId) x.dbId=crypto.randomUUID();
+      return {id:x.dbId,restaurant_id:rid,category_id:catIds.get(x.cat)||null,name:x.name,price:Number(x.price)||0,
+        photo_url:x.photo||null,available:!!x.active&&!x.outOfStock,sort_order:index};
+    });
+    if(payload.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_items").upsert(payload,{onConflict:"id"});
+      if(error) throw error;
+    }
+    const {data:existing,error:existingErr}=await bangwiSupabase.from("pos_menu_items").select("id").eq("restaurant_id",rid);
+    if(existingErr) throw existingErr;
+    const keep=new Set(payload.map(x=>x.id));
+    const remove=(existing||[]).map(x=>x.id).filter(id=>!keep.has(id));
+    if(remove.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_items").delete().in("id",remove);
+      if(error) throw error;
+    }
+    const stale=(catRows||[]).filter(x=>!categories.includes(x.name)).map(x=>x.id);
+    if(stale.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_categories").delete().in("id",stale);
+      if(error) throw error;
+    }
+    localStorage.setItem("bw3_menu",JSON.stringify(menu));
+  } catch(e) {
+    console.error("Bang'wi menu sync:",e);
+    bangwiSetCloudStatus("Cloud: menu sync error","#ffb5a9");
+  }
+};
+
 window.bangwiSignIn = bangwiSignIn;
 window.bangwiSignOut = bangwiSignOut;
 window.bootBangwiCloud = async function(appInit) {
@@ -458,18 +616,7 @@ window.bootBangwiCloud = async function(appInit) {
   }
   try { bangwiEnsureSupabaseClient(); }
   catch (e) { bangwiSetLoginMessage(e.message); return; }
-  // Keep the existing app's localStorage interface, but mirror bw3_* data to cloud.
-  const originalSetItem = Storage.prototype.setItem;
-  Storage.prototype.setItem = function(key, value) {
-    originalSetItem.call(this, key, value);
-    if (key && String(key).startsWith("bw3_")) bangwiQueueCloudSave();
-  };
-  const originalRemoveItem = Storage.prototype.removeItem;
-  Storage.prototype.removeItem = function(key) {
-    originalRemoveItem.call(this, key);
-    if (key && String(key).startsWith("bw3_")) bangwiQueueCloudSave();
-  };
-
+  // Normalized POS tables are authoritative; do not autosave whole-browser snapshots.
   const { data: sessionData, error: sessionError } = await bangwiSupabase.auth.getSession();
   if (sessionError) {
     bangwiSetLoginMessage(sessionError.message);
@@ -482,6 +629,7 @@ window.bootBangwiCloud = async function(appInit) {
   }
   bangwiCloudUser = user;
   try {
+    await bangwiLoadMembership(user);
     const { data: row, error } = await bangwiSupabase.from("restaurant_state")
       .select("data").eq("restaurant_id", BANGWI_CLOUD_CONFIG.RESTAURANT_ID).maybeSingle();
     if (error) throw error;
@@ -519,11 +667,11 @@ let menuCategory="All";
 let tableNames=JSON.parse(localStorage.getItem("bw3_table_names")||"null")||Array.from({length:15},(_,i)=>"Table "+(i+1));
 let orders=JSON.parse(localStorage.getItem("bw3_orders")||"[]"),stock=JSON.parse(localStorage.getItem("bw3_stock")||"[]"),expenses=JSON.parse(localStorage.getItem("bw3_expenses")||"[]"),cart=[];
 const $=id=>document.getElementById(id),fmt=n=>"₹"+Number(n||0).toFixed(2);
-function persist(){localStorage.setItem("bw3_menu",JSON.stringify(menu));localStorage.setItem("bw3_categories",JSON.stringify(categories));localStorage.setItem("bw3_orders",JSON.stringify(orders));localStorage.setItem("bw3_stock",JSON.stringify(stock));localStorage.setItem("bw3_expenses",JSON.stringify(expenses))}
+function persist(){localStorage.setItem("bw3_menu",JSON.stringify(menu));localStorage.setItem("bw3_categories",JSON.stringify(categories));localStorage.setItem("bw3_orders",JSON.stringify(orders));localStorage.setItem("bw3_stock",JSON.stringify(stock));localStorage.setItem("bw3_expenses",JSON.stringify(expenses));window.bangwiSyncMenu?.()}
 persist();
 function go(page){let btn=[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("onclick")?.includes("'"+page+"'"));showPage(page,btn)}
 function showPage(p,b){document.querySelectorAll("main>section").forEach(s=>s.classList.add("hide"));$("page-"+p).classList.remove("hide");document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));if(b)b.classList.add("active");renderAll()}
-function switchRole(){let role=$("role").value;document.querySelectorAll("#cashierNav,#ownerNav,#kitchenNav").forEach(n=>n.classList.remove("hide"));if(role==="cashier"){ $("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide");go("pos")}else if(role==="owner"){ $("cashierNav").classList.add("hide");$("kitchenNav").classList.add("hide");go("overview")}else{$("cashierNav").classList.add("hide");$("ownerNav").classList.add("hide");go("kitchen")}}
+function switchRole(){let role=$("role").value;document.querySelectorAll("#cashierNav,#ownerNav,#kitchenNav,#businessNav").forEach(n=>n.classList.remove("hide"));if(role==="cashier"){ $("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide");$("businessNav").classList.add("hide");go("pos")}else if(role==="owner"){ $("cashierNav").classList.add("hide");$("kitchenNav").classList.add("hide");go("overview")}else{ $("cashierNav").classList.add("hide");$("ownerNav").classList.add("hide");$("businessNav").classList.add("hide");go("kitchen")}}
 function setPosCategory(cat){posCategory=cat;$("category").value=cat;renderProducts()}
 function renderProducts(){let cats=["All categories",...categories];if(!cats.includes(posCategory))posCategory="All categories";$("category").innerHTML=cats.map(x=>`<option value="${escapeAttr(x)}">${escapeAttr(x)}</option>`).join("");$("category").value=posCategory;let nav=$("posCategoryNav");if(nav)nav.innerHTML=cats.map(c=>`<button class="${posCategory===c?"selected":""}" onclick="setPosCategory(decodeURIComponent('${encodeURIComponent(c)}'))">${escapeAttr(c)}${c==="All categories"?"":` (${menu.filter(x=>x.cat===c&&x.active&&!x.outOfStock).length})`}</button>`).join("");let q=$("search").value.toLowerCase();let shown=menu.filter(x=>x.active&&(posCategory==="All categories"||x.cat===posCategory)&&x.name.toLowerCase().includes(q));$("products").innerHTML=shown.map(x=>{let selected=cart.find(c=>c.id===x.id),n=selected?selected.qty:0,out=!!x.outOfStock;return `<div class="food-card ${out?"out-of-stock":""}">${x.photo?`<img src="${x.photo}" alt="${escapeAttr(x.name)}">`:'<div class="no-photo">Food photo</div>'}<strong>${escapeAttr(x.name)}</strong>${x.description?`<small class="muted">${escapeAttr(x.description)}</small>`:""}<span>${fmt(x.price)}</span>${out?'<span class="stock-badge out">OUT OF STOCK</span>':`<div class="food-controls"><button onclick="changeSelectedQty(${x.id},-1)">−</button><b>${n}</b><button class="gold" onclick="changeSelectedQty(${x.id},1)">+</button><small class="muted">Selected</small></div>`}</div>`}).join("")||'<p class="muted">No dishes in this category.</p>'}
 function changeSelectedQty(id,delta){let item=menu.find(m=>m.id===id);if(delta>0&&item?.outOfStock)return alert("This dish is marked Out of Stock.");let x=cart.find(m=>m.id===id);if(!x&&delta>0){let item=menu.find(m=>m.id===id);cart.push({...item,qty:1})}else if(x){x.qty+=delta;if(x.qty<=0)cart=cart.filter(m=>m.id!==id)}renderProducts();renderCart()}
@@ -531,9 +679,22 @@ function addToCart(id){let x=menu.find(m=>m.id===id);if(x?.outOfStock)return ale
 function qty(id,d){let x=cart.find(m=>m.id===id);if(x){x.qty+=d;if(x.qty<1)cart=cart.filter(m=>m.id!==id)}renderCart()}
 function calc(){let sub=cart.reduce((s,x)=>s+x.price*x.qty,0),discountPercent=Math.min(100,Math.max(0,Number($("discount").value)||0)),disc=sub*discountPercent/100,base=Math.max(0,sub-disc),rate=Math.max(0,Number($("gst").value)||0),tax=$("gstMode").value==="inclusive"?base-base/(1+rate/100):base*rate/100;return{sub,disc,discountPercent,tax,total:$("gstMode").value==="inclusive"?base:base+tax,rate}}
 function renderCart(){let totalQty=cart.reduce((n,x)=>n+x.qty,0);$("cartQtySummary").textContent="Total items selected: "+totalQty;$("cart").innerHTML=cart.length?cart.map(x=>`<div class="lineitem"><span>${x.name}<br><small class="muted">${fmt(x.price)}</small></span><span class="qty"><button onclick="qty(${x.id},-1)">−</button>${x.qty}<button onclick="qty(${x.id},1)">+</button></span><b>${fmt(x.price*x.qty)}</b></div>`).join(""):'<p class="muted">No items yet.</p>';let c=calc();$("totals").innerHTML=`<div class="total"><span>Subtotal</span><b>${fmt(c.sub)}</b></div><div class="total"><span>Discount (${c.discountPercent}%)</span><b>${fmt(c.disc)}</b></div><div class="total"><span>GST (${c.rate}%)</span><b>${fmt(c.tax)}</b></div><div class="total grand"><span>Total</span><span>${fmt(c.total)}</span></div>`;renderProducts()}
-function saveOrder(status){if(!cart.length)return alert("Add menu items first.");let type=$("orderType").value,table=$("tableSelect").value|| (type==="Dine-in"?"Table not selected":"—"),o={id:"BW"+Date.now().toString().slice(-7),date:new Date().toISOString(),type,table,customer:$("customer").value.trim(),customerMobile:$("customerMobile").value.trim(),payment:$("payment").value,items:cart.map(x=>({...x})),calc:calc(),status};orders.unshift(o);persist();cart=[];renderCart();renderAll();alert("Order "+o.id+" saved. "+(status==="New"?"Kitchen ticket is ready to print from Orders & KOT.":"Bill recorded. Connect a compatible printer for live receipt printing."))}
+async function saveOrder(status){
+ if(!cart.length)return alert("Add menu items first.");
+ if(!window.bangwiCloudReadyCheck?.()) return alert("Cloud is not connected. Sign in again before billing.");
+ const type=$("orderType").value,table=$("tableSelect").value||(type==="Dine-in"?"Table not selected":"—");
+ const o={type,table,customer:$("customer").value.trim(),customerMobile:$("customerMobile").value.trim(),payment:$("payment").value,items:cart.map(x=>({...x})),calc:calc(),status};
+ try {
+  const result=await window.bangwiCreateOrder(o);
+  cart=[];renderCart();renderAll();
+  alert("Order #"+result.order_number+" saved to Bang'wi cloud POS.");
+ } catch(e) { console.error(e); alert("Order was not saved: "+(e.message||"Cloud error")+". Your cart is still available; please retry."); }
+}
 function renderOrders(){let html=orders.length?orders.map(o=>`<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>${o.id} · ${o.table}</b><span class="status ${o.status==="Ready"?"ready":o.status==="Preparing"?"preparing":o.status==="Completed"?"completed":"new"}">${o.status}</span></div><div class="muted">${new Date(o.date).toLocaleString()} · ${o.type} · ${o.payment}${o.customer?" · Customer: "+escapeAttr(o.customer):""}${o.customerMobile?" · Mobile: "+escapeAttr(o.customerMobile):""}</div>${o.items.map(i=>`<div class="lineitem"><span>${i.name} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join("")}<div class="total grand"><span>Total</span><span>${fmt(o.calc.total)}</span></div><div class="row no-print"><button class="action-kot" onclick="printKot('${o.id}')">Print KOT</button><button onclick="printBill('${o.id}')">Print Bill</button><button class="action-preparing" onclick="setStatus('${o.id}','Preparing')">Preparing</button><button class="action-ready" onclick="setStatus('${o.id}','Ready')">Ready</button><button class="action-complete" onclick="setStatus('${o.id}','Completed')">Complete</button></div></div>`).join(""):'<p class="muted">No orders recorded yet.</p>';$("ordersList").innerHTML=html}
-function setStatus(id,s){let o=orders.find(x=>x.id===id);o.status=s;persist();renderAll()}
+async function setStatus(id,s){
+ try { await window.bangwiUpdateOrderStatus(id,s); renderAll(); }
+ catch(e){ console.error(e); alert("Could not update kitchen status: "+(e.message||"Cloud error")); }
+}
 function printKot(id){let o=orders.find(x=>x.id===id),w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}<script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close()}
 function renderTables(){let editor=$("tableNameEditor");if(editor)editor.innerHTML=tableNames.map((t,i)=>`<label class="muted">Table ${i+1}<input value="${escapeAttr(t)}" onchange="renameTable(${i},this.value)" style="width:145px"></label>`).join("");$("tableGrid").innerHTML=tableNames.map(t=>{let o=orders.find(x=>x.table===t&&x.status!=="Completed"),safe=encodeURIComponent(t);return `<button class="tabletile" onclick="$('tableSelect').value=decodeURIComponent('${safe}');go('pos')"><strong>${escapeAttr(t)}</strong><span class="status ${o?(o.status==='Ready'?'ready':o.status==='Preparing'?'preparing':'occupied'):''}">${o?o.status:"Available"}</span><div class="muted" style="margin-top:8px">${o?o.id:"Tap to start order"}</div></button>`}).join("");let select=$("tableSelect"),current=select.value;select.innerHTML='<option value="">Choose table</option>'+tableNames.map(t=>`<option value="${escapeAttr(t)}">${escapeAttr(t)}</option>`).join("");if(tableNames.includes(current))select.value=current}
 function renameTable(i,name){name=name.trim();if(!name)return alert("Table name cannot be blank.");if(tableNames.some((t,j)=>j!==i&&t.toLowerCase()===name.toLowerCase()))return alert("Table names must be unique.");let old=tableNames[i];tableNames[i]=name;orders.forEach(o=>{if(o.table===old)o.table=name});localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));persist();renderTables();renderOrders();renderKitchen()}
@@ -618,7 +779,8 @@ function renderPayrollTable(){let host=$("salaryTable");if(!host)return;let filt
 function exportPayrollCsv(){let rows=[["Month","Employee ID","Employee","Designation","Gross","PF","ESI","TDS","Professional Tax","Advance","Total Deductions","Net Payable","Paid","Balance"],...payrollRecords.map(p=>[p.month,p.employeeId,p.name,p.designation,p.gross,p.pf,p.esi,p.tds,0,p.advance,p.deductions,p.net,p.paid,p.balance])];let csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="bangwi-monthly-payroll.csv";a.click();URL.revokeObjectURL(a.href);}
 function renderSalary(){renderEmployees();renderPayrollTable();if($("empId")&&!$("empId").value&&!editingEmployeeId)$("empId").value=nextEmployeeId();}
 function renderAll(){renderProducts();renderCart();renderOrders();renderTables();renderKitchen();renderMenu();renderStock();renderExpenses();renderOverview();renderLoyalty();renderAttendance();renderSalary()}
-function init(){["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base=localStorage.getItem("bw3_base");if(base)$("baseUrl").value=base;let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
+async function init(){["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base=localStorage.getItem("bw3_base");if(base)$("baseUrl").value=base;let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);try { await window.bangwiLoadPosData(); window.bangwiStartRealtime(); } catch(e) { console.error(e); alert('Could not load Bang’wi cloud POS data: '+(e.message||'Cloud error')); } renderAll();switchRole()}
 ["staffAttIn","staffAttOut"].forEach(id=>{let el=$(id);if(el)el.addEventListener("change",updateAttendanceHours);});
+window.bangwiRenderOrders=renderOrders; window.bangwiRenderKitchen=renderKitchen; window.bangwiRenderOverview=renderOverview;
 window.bootBangwiCloud(init);
 </script></body></html>
