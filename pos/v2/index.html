@@ -254,7 +254,7 @@ document.addEventListener("input",e=>{
  if(e.target.id==="discount"){const t=$("#cartTotals");if(t)t.innerHTML=totalsHTML();const b=$("#placeOrder");if(b)b.textContent="Send order to kitchen · "+money(cartTotal())}
  if(e.target.id==="orderSearch"||e.target.id==="orderFilter"){let q=$("#orderSearch").value.toLowerCase(),f=$("#orderFilter").value;$("#orderRows").innerHTML=orderRows(orders.filter(o=>(f==="all"||o.status===f)&&("#"+o.order_number+" "+(o.customer_name||"")).toLowerCase().includes(q)))}
 });
-$("#loginForm").addEventListener("submit",signIn);
+
 db.auth.getSession().then(async({data})=>{if(data.session){user=data.session.user;try{role=await loadMembership(user);await boot()}catch(e){await db.auth.signOut();$("#loginError").textContent=e.message}}});
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
 </script>
