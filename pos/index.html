@@ -330,6 +330,33 @@ let bangwiCloudSaveTimer = null;
 let bangwiCloudReady = false;
 let bangwiCloudSaving = false;
 let bangwiCloudLastError = "";
+let bangwiMembershipRole = null;
+
+async function bangwiLoadMembership(user) {
+  const { data, error } = await bangwiSupabase
+    .from("restaurant_memberships")
+    .select("role, active")
+    .eq("restaurant_id", BANGWI_CLOUD_CONFIG.RESTAURANT_ID)
+    .eq("user_id", user.id)
+    .eq("active", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("This account is not an active Bang'wi POS staff member. Ask the owner to add your account.");
+  bangwiMembershipRole = data.role;
+  const roleSelect = document.getElementById("role");
+  if (roleSelect) {
+    const permitted = data.role === "owner" || data.role === "manager"
+      ? ["cashier", "owner", "kitchen"]
+      : [data.role];
+    [...roleSelect.options].forEach(option => {
+      option.disabled = !permitted.includes(option.value);
+      option.hidden = !permitted.includes(option.value);
+    });
+    roleSelect.value = data.role === "owner" || data.role === "manager" ? "owner" : data.role;
+    roleSelect.disabled = data.role !== "owner" && data.role !== "manager";
+  }
+  return data;
+}
 
 function bangwiSetCloudStatus(message, color) {
   const el = document.getElementById("cloudStatus");
@@ -411,6 +438,7 @@ async function bangwiSignIn() {
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
     bangwiCloudUser = data.user;
+    await bangwiLoadMembership(data.user);
     const { data: row, error: readError } = await client.from("restaurant_state")
       .select("data").eq("restaurant_id", BANGWI_CLOUD_CONFIG.RESTAURANT_ID).maybeSingle();
     if (readError) throw readError;
@@ -482,6 +510,7 @@ window.bootBangwiCloud = async function(appInit) {
   }
   bangwiCloudUser = user;
   try {
+    await bangwiLoadMembership(user);
     const { data: row, error } = await bangwiSupabase.from("restaurant_state")
       .select("data").eq("restaurant_id", BANGWI_CLOUD_CONFIG.RESTAURANT_ID).maybeSingle();
     if (error) throw error;
