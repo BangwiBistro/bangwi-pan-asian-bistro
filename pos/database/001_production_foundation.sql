@@ -19,9 +19,7 @@ create table if not exists public.restaurant_memberships (
   primary key (restaurant_id, user_id)
 );
 
-create schema if not exists private;
-
-create or replace function private.bangwi_has_role(target_restaurant text, allowed_roles text[] default null)
+create or replace function public.bangwi_has_role(target_restaurant text, allowed_roles text[] default null)
 returns boolean
 language sql
 stable
@@ -161,11 +159,6 @@ alter table public.stock_movements enable row level security;
 alter table public.expenses enable row level security;
 
 -- Keep the role helper outside the exposed API schema.
-revoke all on schema private from public, anon;
-grant usage on schema private to authenticated, service_role;
-revoke all on function private.bangwi_has_role(text, text[]) from public, anon, authenticated;
-grant execute on function private.bangwi_has_role(text, text[]) to authenticated, service_role;
-
 -- Users can discover only their own membership rows. The security-definer helper
 -- checks membership for the other policies without recursive RLS evaluation.
 drop policy if exists "members read own memberships" on public.restaurant_memberships;
@@ -174,79 +167,79 @@ create policy "members read own memberships" on public.restaurant_memberships
 
 drop policy if exists "members read restaurant" on public.restaurants;
 create policy "members read restaurant" on public.restaurants
-  for select to authenticated using (private.bangwi_has_role(id));
+  for select to authenticated using (public.bangwi_has_role(id));
 
 drop policy if exists "members read menu categories" on public.pos_menu_categories;
 create policy "members read menu categories" on public.pos_menu_categories
-  for select to authenticated using (private.bangwi_has_role(restaurant_id));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id));
 drop policy if exists "managers manage menu categories" on public.pos_menu_categories;
 create policy "managers manage menu categories" on public.pos_menu_categories
-  for all to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for all to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 
 drop policy if exists "members read menu items" on public.pos_menu_items;
 create policy "members read menu items" on public.pos_menu_items
-  for select to authenticated using (private.bangwi_has_role(restaurant_id));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id));
 drop policy if exists "managers manage menu items" on public.pos_menu_items;
 create policy "managers manage menu items" on public.pos_menu_items
-  for all to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for all to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 
 drop policy if exists "members read tables" on public.pos_dining_tables;
 create policy "members read tables" on public.pos_dining_tables
-  for select to authenticated using (private.bangwi_has_role(restaurant_id));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id));
 drop policy if exists "managers manage tables" on public.pos_dining_tables;
 create policy "managers manage tables" on public.pos_dining_tables
-  for all to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for all to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 
 drop policy if exists "staff read orders" on public.pos_orders;
 create policy "staff read orders" on public.pos_orders
-  for select to authenticated using (private.bangwi_has_role(restaurant_id));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id));
 drop policy if exists "service staff create orders" on public.pos_orders;
 create policy "service staff create orders" on public.pos_orders
-  for insert to authenticated with check (private.bangwi_has_role(restaurant_id, array['owner','manager','cashier']));
+  for insert to authenticated with check (public.bangwi_has_role(restaurant_id, array['owner','manager','cashier']));
 drop policy if exists "service staff update orders" on public.pos_orders;
 create policy "service staff update orders" on public.pos_orders
-  for update to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager','cashier','kitchen']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager','cashier','kitchen']));
+  for update to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager','cashier','kitchen']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager','cashier','kitchen']));
 
 drop policy if exists "staff read order items" on public.pos_order_items;
 create policy "staff read order items" on public.pos_order_items
   for select to authenticated using (exists (
-    select 1 from public.pos_orders o where o.id = order_id and private.bangwi_has_role(o.restaurant_id)
+    select 1 from public.pos_orders o where o.id = order_id and public.bangwi_has_role(o.restaurant_id)
   ));
 drop policy if exists "service staff manage order items" on public.pos_order_items;
 create policy "service staff manage order items" on public.pos_order_items
   for all to authenticated using (exists (
-    select 1 from public.pos_orders o where o.id = order_id and private.bangwi_has_role(o.restaurant_id, array['owner','manager','cashier','kitchen'])
+    select 1 from public.pos_orders o where o.id = order_id and public.bangwi_has_role(o.restaurant_id, array['owner','manager','cashier','kitchen'])
   )) with check (exists (
-    select 1 from public.pos_orders o where o.id = order_id and private.bangwi_has_role(o.restaurant_id, array['owner','manager','cashier','kitchen'])
+    select 1 from public.pos_orders o where o.id = order_id and public.bangwi_has_role(o.restaurant_id, array['owner','manager','cashier','kitchen'])
   ));
 
 drop policy if exists "managers read inventory" on public.inventory_items;
 create policy "managers read inventory" on public.inventory_items
-  for select to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 drop policy if exists "managers manage inventory" on public.inventory_items;
 create policy "managers manage inventory" on public.inventory_items
-  for all to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for all to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 
 drop policy if exists "managers read stock movements" on public.stock_movements;
 create policy "managers read stock movements" on public.stock_movements
-  for select to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 drop policy if exists "managers manage stock movements" on public.stock_movements;
 create policy "managers manage stock movements" on public.stock_movements
-  for all to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for all to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 
 drop policy if exists "managers read expenses" on public.expenses;
 create policy "managers read expenses" on public.expenses
-  for select to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for select to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 drop policy if exists "managers manage expenses" on public.expenses;
 create policy "managers manage expenses" on public.expenses
-  for all to authenticated using (private.bangwi_has_role(restaurant_id, array['owner','manager']))
-  with check (private.bangwi_has_role(restaurant_id, array['owner','manager']));
+  for all to authenticated using (public.bangwi_has_role(restaurant_id, array['owner','manager']))
+  with check (public.bangwi_has_role(restaurant_id, array['owner','manager']));
 
 -- Seed the single Bang'wi outlet. Add the owner membership after creating
 -- the owner's Supabase Auth account, replacing OWNER_AUTH_USER_UUID below.
