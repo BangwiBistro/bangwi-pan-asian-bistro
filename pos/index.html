@@ -559,6 +559,48 @@ window.bangwiUpdateOrderStatus = async function(id,status) {
   await window.bangwiRefreshOrders();
 };
 
+window.bangwiCloudReadyCheck = () => bangwiCloudReady;
+window.bangwiSyncMenu = async function() {
+  if (!bangwiCloudReady || !bangwiSupabase) return;
+  const rid=BANGWI_CLOUD_CONFIG.RESTAURANT_ID;
+  try {
+    const categoryRows=categories.map((name,index)=>({restaurant_id:rid,name,sort_order:index,active:true}));
+    if(categoryRows.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_categories").upsert(categoryRows,{onConflict:"restaurant_id,name"});
+      if(error) throw error;
+    }
+    const {data:catRows,error:catErr}=await bangwiSupabase.from("pos_menu_categories").select("id,name").eq("restaurant_id",rid);
+    if(catErr) throw catErr;
+    const catIds=new Map((catRows||[]).map(x=>[x.name,x.id]));
+    const payload=menu.map((x,index)=>{
+      if(!x.dbId) x.dbId=crypto.randomUUID();
+      return {id:x.dbId,restaurant_id:rid,category_id:catIds.get(x.cat)||null,name:x.name,price:Number(x.price)||0,
+        photo_url:x.photo||null,available:!!x.active&&!x.outOfStock,sort_order:index};
+    });
+    if(payload.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_items").upsert(payload,{onConflict:"id"});
+      if(error) throw error;
+    }
+    const {data:existing,error:existingErr}=await bangwiSupabase.from("pos_menu_items").select("id").eq("restaurant_id",rid);
+    if(existingErr) throw existingErr;
+    const keep=new Set(payload.map(x=>x.id));
+    const remove=(existing||[]).map(x=>x.id).filter(id=>!keep.has(id));
+    if(remove.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_items").delete().in("id",remove);
+      if(error) throw error;
+    }
+    const stale=(catRows||[]).filter(x=>!categories.includes(x.name)).map(x=>x.id);
+    if(stale.length) {
+      const {error}=await bangwiSupabase.from("pos_menu_categories").delete().in("id",stale);
+      if(error) throw error;
+    }
+    localStorage.setItem("bw3_menu",JSON.stringify(menu));
+  } catch(e) {
+    console.error("Bang'wi menu sync:",e);
+    bangwiSetCloudStatus("Cloud: menu sync error","#ffb5a9");
+  }
+};
+
 window.bangwiSignIn = bangwiSignIn;
 window.bangwiSignOut = bangwiSignOut;
 window.bootBangwiCloud = async function(appInit) {
@@ -574,18 +616,7 @@ window.bootBangwiCloud = async function(appInit) {
   }
   try { bangwiEnsureSupabaseClient(); }
   catch (e) { bangwiSetLoginMessage(e.message); return; }
-  // Keep the existing app's localStorage interface, but mirror bw3_* data to cloud.
-  const originalSetItem = Storage.prototype.setItem;
-  Storage.prototype.setItem = function(key, value) {
-    originalSetItem.call(this, key, value);
-    if (key && String(key).startsWith("bw3_")) bangwiQueueCloudSave();
-  };
-  const originalRemoveItem = Storage.prototype.removeItem;
-  Storage.prototype.removeItem = function(key) {
-    originalRemoveItem.call(this, key);
-    if (key && String(key).startsWith("bw3_")) bangwiQueueCloudSave();
-  };
-
+  // Normalized POS tables are authoritative; do not autosave whole-browser snapshots.
   const { data: sessionData, error: sessionError } = await bangwiSupabase.auth.getSession();
   if (sessionError) {
     bangwiSetLoginMessage(sessionError.message);
@@ -636,7 +667,7 @@ let menuCategory="All";
 let tableNames=JSON.parse(localStorage.getItem("bw3_table_names")||"null")||Array.from({length:15},(_,i)=>"Table "+(i+1));
 let orders=JSON.parse(localStorage.getItem("bw3_orders")||"[]"),stock=JSON.parse(localStorage.getItem("bw3_stock")||"[]"),expenses=JSON.parse(localStorage.getItem("bw3_expenses")||"[]"),cart=[];
 const $=id=>document.getElementById(id),fmt=n=>"₹"+Number(n||0).toFixed(2);
-function persist(){localStorage.setItem("bw3_menu",JSON.stringify(menu));localStorage.setItem("bw3_categories",JSON.stringify(categories));localStorage.setItem("bw3_orders",JSON.stringify(orders));localStorage.setItem("bw3_stock",JSON.stringify(stock));localStorage.setItem("bw3_expenses",JSON.stringify(expenses))}
+function persist(){localStorage.setItem("bw3_menu",JSON.stringify(menu));localStorage.setItem("bw3_categories",JSON.stringify(categories));localStorage.setItem("bw3_orders",JSON.stringify(orders));localStorage.setItem("bw3_stock",JSON.stringify(stock));localStorage.setItem("bw3_expenses",JSON.stringify(expenses));window.bangwiSyncMenu?.()}
 persist();
 function go(page){let btn=[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("onclick")?.includes("'"+page+"'"));showPage(page,btn)}
 function showPage(p,b){document.querySelectorAll("main>section").forEach(s=>s.classList.add("hide"));$("page-"+p).classList.remove("hide");document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));if(b)b.classList.add("active");renderAll()}
