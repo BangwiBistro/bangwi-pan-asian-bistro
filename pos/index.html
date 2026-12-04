@@ -622,7 +622,7 @@ async function bangwiSyncBill(o){
  }catch(e){console.error("Bang'wi bill sync:",e);bangwiSetCloudStatus("Billing sync error","#ffb5a9");alert("Bill saved on this device but cloud sync failed: "+(e.message||"Unknown error")+". Please retry from Billing Management.");return false}
 }
 function bangwiMapCloudOrder(row){
- const items=(row.pos_order_items||[]).map(x=>({id:x.menu_item_id||x.id,name:x.item_name,qty:Number(x.quantity),price:Number(x.unit_price),tax_rate:Number(x.tax_rate||0)}));
+ const items=(row.pos_order_items||[]).map(x=>({id:menu.find(m=>m.name===x.item_name)?.id??x.menu_item_id??x.id,name:x.item_name,qty:Number(x.quantity),price:Number(x.unit_price),tax_rate:Number(x.tax_rate||0)}));
  const payments=(row.pos_payments||[]).map(p=>({client_payment_id:p.client_payment_id||p.id,amount:Number(p.amount),method:p.method==="upi"?"UPI":p.method==="card"?"Card":p.method==="other"?"Other":"Cash",date:p.created_at,reference:p.reference}));
  const sub=Number(row.subtotal||0),disc=Number(row.discount||0),tax=Number(row.tax||0),total=Number(row.total||0);
  const paid=payments.reduce((n,p)=>n+p.amount,0);
