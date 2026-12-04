@@ -126,6 +126,24 @@ footer{padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justi
     <h2>Asian flavors, made for you.</h2>
     <p>Browse a few Bang'wi favorites, then send your order directly to our team on WhatsApp. We’ll confirm availability and pricing before your order is finalized.</p>
   </div>
+  <div id="qrOrderingApp" hidden style="background:#fffaf2;border:1px solid #e8dfd1;padding:22px;margin:0 0 26px">
+ <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><div class="kicker">Scan · Browse · Order</div><h2 style="font:32px Georgia,serif;margin:8px 0">Order at your table</h2><p id="qrMenuTableLabel" style="margin:0;color:#6c746d"></p></div><span id="qrMenuState" class="foodtag">Loading menu…</span></div>
+ <div id="qrMenuMessage" role="status" style="margin:14px 0;color:#6c746d"></div>
+ <div id="qrMenuCategories" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0"></div>
+ <div id="qrMenuItems" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px"></div>
+ <div style="border-top:1px solid #e8dfd1;margin-top:24px;padding-top:20px">
+  <h3 style="font:26px Georgia,serif;margin:0 0 12px">Your order</h3>
+  <div id="qrCartLines"><p style="color:#6c746d">Your cart is empty.</p></div>
+  <div style="font-weight:700;font-size:20px;text-align:right;margin:12px 0">Total: ₹<span id="qrCartTotal">0.00</span></div>
+  <form id="qrCustomerOrderForm" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+   <div><label for="qrCustomerName">Your name *</label><input id="qrCustomerName" required maxlength="80" autocomplete="name" placeholder="Your name"></div>
+   <div><label for="qrCustomerPhone">Mobile number *</label><input id="qrCustomerPhone" type="tel" required maxlength="20" autocomplete="tel" placeholder="Mobile number"></div>
+   <div class="full"><label for="qrCustomerNotes">Special instructions</label><textarea id="qrCustomerNotes" maxlength="800" placeholder="Allergies, spice preference or other requests"></textarea></div>
+   <div class="full"><button id="qrSubmitOrder" class="btn" type="submit">Place order</button><p class="hint">Your order goes to the cashier for confirmation. Payment is handled at the restaurant.</p></div>
+  </form>
+  <div id="qrOrderConfirmation" hidden style="padding:16px;background:#edf4ec;margin-top:14px"></div>
+ </div>
+</div>
   <div class="foodgrid">
     <article class="foodcard">
       <img src="https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=85" alt="Ramen noodle bowl">
@@ -357,17 +375,78 @@ document.querySelectorAll('.orderitem').forEach(button=>{
    document.getElementById('whatsapp-order').scrollIntoView({behavior:'smooth'});
  });
 });
-// Read the table identity embedded in a printed table QR code.
+// Table QR flow: only the opaque server-issued token identifies the table.
 const bangwiParams=new URLSearchParams(window.location.search);
+const bangwiTableToken=bangwiParams.get('table_token')||'';
 const bangwiQrTable=bangwiParams.get('table')||'';
-if(bangwiQrTable){
- const safeTable=bangwiQrTable.trim().slice(0,60);
- document.getElementById('qrTableName').value=safeTable;
- document.getElementById('tableQrName').textContent='You are ordering from: '+safeTable;
- document.getElementById('tableQrNotice').hidden=false;
- document.getElementById('orderAddress').value='Dine-in · '+safeTable;
- document.getElementById('orderAddress').placeholder='Your table: '+safeTable;
+const BANGWI_QR_API='https://rnxisgenoencbqhuspwp.supabase.co/functions/v1/bangwi-qr-orders';
+const BANGWI_PUBLIC_KEY='sb_publishable_wyeTmgx73cJuFBoHnjmiYQ_r4ShNiNO';
+let qrMenuData=null,qrCart=new Map(),qrCategory='All',qrSubmitting=false;
+function qrMoney(v){return Number(v||0).toFixed(2)}
+function qrEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function qrApi(path,options={}){
+ const response=await fetch(BANGWI_QR_API+path,{...options,headers:{apikey:BANGWI_PUBLIC_KEY,'Content-Type':'application/json',...(options.headers||{})}});
+ const data=await response.json().catch(()=>({error:'Unexpected response from ordering service.'}));
+ if(!response.ok)throw new Error(data.error||'Ordering service is unavailable.');
+ return data;
 }
+function renderQrCart(){
+ const lines=[...qrCart.values()],host=document.getElementById('qrCartLines');
+ if(!lines.length)host.innerHTML='<p style="color:#6c746d">Your cart is empty.</p>';
+ else host.innerHTML=lines.map(x=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #e8dfd1"><span><b>'+qrEsc(x.name)+'</b><br><small>₹'+qrMoney(x.price)+' each</small></span><span style="display:flex;align-items:center;gap:8px"><button type="button" onclick="changeQrQty(\''+x.id+'\',-1)" aria-label="Decrease quantity">−</button><b>'+x.quantity+'</b><button type="button" onclick="changeQrQty(\''+x.id+'\',1)" aria-label="Increase quantity">+</button></span><b>₹'+qrMoney(x.price*x.quantity)+'</b></div>').join('');
+ document.getElementById('qrCartTotal').textContent=qrMoney(lines.reduce((n,x)=>n+x.price*x.quantity,0));
+}
+function changeQrQty(id,delta){let x=qrCart.get(id);if(!x)return;x.quantity+=delta;if(x.quantity<1)qrCart.delete(id);else if(x.quantity<=20)qrCart.set(id,x);else x.quantity=20;renderQrCart();}
+function renderQrMenu(){
+ const cats=['All',...new Set(qrMenuData.items.map(x=>x.category||'Menu'))];
+ document.getElementById('qrMenuCategories').innerHTML=cats.map(c=>'<button type="button" class="'+(qrCategory===c?'btn':'btn outline')+'" onclick="qrCategory=\''+qrEsc(c).replace(/'/g,"\\'")+'\';renderQrMenu()">'+qrEsc(c)+'</button>').join('');
+ const items=qrMenuData.items.filter(x=>qrCategory==='All'||(x.category||'Menu')===qrCategory);
+ document.getElementById('qrMenuItems').innerHTML=items.map(x=>'<article style="background:#fff;border:1px solid #e8dfd1;padding:12px;border-radius:3px">'+(x.photoUrl?'<img src="'+qrEsc(x.photoUrl)+'" alt="'+qrEsc(x.name)+'" style="width:100%;height:140px;object-fit:cover" loading="lazy">':'')+'<div style="font-size:11px;color:#9b3528;margin-top:8px">'+qrEsc(x.category)+'</div><h3 style="font:21px Georgia,serif;margin:7px 0">'+qrEsc(x.name)+'</h3><div style="display:flex;justify-content:space-between;align-items:center"><b>₹'+qrMoney(x.price)+'</b><button type="button" class="btn" onclick="addQrItem(\''+x.id+'\')">Add</button></div></article>').join('')||'<p>No items available in this category.</p>';
+}
+function addQrItem(id){const item=qrMenuData.items.find(x=>x.id===id);if(!item)return;const existing=qrCart.get(id);if(existing)existing.quantity=Math.min(20,existing.quantity+1);else qrCart.set(id,{id:item.id,name:item.name,price:item.price,quantity:1});renderQrCart();}
+async function initBangwiQrMenu(){
+ const app=document.getElementById('qrOrderingApp');if(!app)return;
+ if(!bangwiTableToken)return;
+ app.hidden=false;
+ document.querySelector('.foodgrid')?.setAttribute('hidden','');
+ document.querySelector('.menu-note')?.setAttribute('hidden','');
+ document.getElementById('whatsapp-order')?.setAttribute('hidden','');
+ document.getElementById('tableQrNotice').hidden=false;
+ document.getElementById('tableQrName').textContent='Loading your table…';
+ document.getElementById('qrMenuMessage').textContent='Loading the latest Bang’wi menu…';
+ document.getElementById('qrMenuState').textContent='Connecting';
+ document.getElementById('qrCustomerOrderForm').addEventListener('submit',submitBangwiQrOrder);
+ try{
+  qrMenuData=await qrApi('?action=menu&token='+encodeURIComponent(bangwiTableToken));
+  document.getElementById('tableQrName').textContent='You are ordering from: '+qrMenuData.table.name;
+  document.getElementById('qrMenuTableLabel').textContent='Table: '+qrMenuData.table.name;
+  document.getElementById('qrMenuMessage').textContent='Choose dishes below and add them to your order.';
+  document.getElementById('qrMenuState').textContent='Menu ready';
+  document.getElementById('qrMenuState').style.background='#e4eee3';
+  renderQrMenu();renderQrCart();
+ }catch(e){
+  document.getElementById('qrMenuState').textContent='Unavailable';
+  document.getElementById('qrMenuMessage').textContent=e.message+' Please ask a team member for assistance.';
+ }
+}
+async function submitBangwiQrOrder(e){
+ e.preventDefault();if(qrSubmitting)return;
+ const items=[...qrCart.values()];if(!items.length)return alert('Please add at least one dish.');
+ const button=document.getElementById('qrSubmitOrder');qrSubmitting=true;button.disabled=true;button.textContent='Sending order…';
+ try{
+  const result=await qrApi('',{method:'POST',body:JSON.stringify({
+   token:bangwiTableToken,requestId:crypto.randomUUID(),customerName:document.getElementById('qrCustomerName').value,
+   customerPhone:document.getElementById('qrCustomerPhone').value,notes:document.getElementById('qrCustomerNotes').value,
+   items:items.map(x=>({menuItemId:x.id,quantity:x.quantity})),website:''
+  })});
+  document.getElementById('qrOrderConfirmation').hidden=false;
+  document.getElementById('qrOrderConfirmation').innerHTML='<b>Order request received · #'+qrEsc(result.orderNumber)+'</b><p>'+qrEsc(result.message||'Your order is with our cashier for confirmation.')+'</p><small>Table: '+qrEsc(result.tableName||qrMenuData.table.name)+'</small>';
+  qrCart.clear();renderQrCart();document.getElementById('qrCustomerOrderForm').reset();
+  document.getElementById('qrOrderConfirmation').scrollIntoView({behavior:'smooth',block:'center'});
+ }catch(err){alert(err.message);}
+ finally{qrSubmitting=false;button.disabled=false;button.textContent='Place order';}
+}
+if(bangwiTableToken)initBangwiQrMenu();
 document.getElementById('orderForm').addEventListener('submit',function(e){
  e.preventDefault();
  const dish=document.getElementById('orderDish').value;
