@@ -585,7 +585,7 @@ async function saveOrder(status){
  }
  persist();cart=[];editingOrderId=null;renderCart();renderAll();
  let synced=false;if(bangwiCloudReady)synced=await bangwiSyncBill(o);else bangwiSetCloudStatus("Cloud sign-in required to share bills","#ffcf86");
- if(o.paymentStatus==="Paid")creditLoyaltyVisit(o);
+ if(o.paymentStatus==="Paid")await creditLoyaltyVisit(o);
  alert("Order "+o.id+" saved"+(bangwiCloudReady?(synced?" and synced to cloud.":" on this device; cloud sync needs attention."):" on this device. Sign in to share across devices.")+(status==="New"?" Kitchen ticket is ready in Orders & KOT.":" Bill recorded."));
 }
 function renderOrders(){let html=orders.length?orders.map(o=>`<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>${o.id} · ${o.table}</b><span class="status ${o.status==="Ready"?"ready":o.status==="Preparing"?"preparing":o.status==="Completed"?"completed":"new"}">${o.status}</span></div><div class="muted">${new Date(o.date).toLocaleString()} · ${o.type} · ${o.payment}${o.customer?" · Customer: "+escapeAttr(o.customer):""}${o.customerMobile?" · Mobile: "+escapeAttr(o.customerMobile):""}</div>${o.items.map(i=>`<div class="lineitem"><span>${i.name} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join("")}<div class="total grand"><span>Total</span><span>${fmt(o.calc.total)}</span></div><div class="row no-print"><button class="action-kot" onclick="printKot('${o.id}')">Print KOT</button><button onclick="printBill('${o.id}')">Print Bill</button><button class="action-preparing" onclick="setStatus('${o.id}','Preparing')">Preparing</button><button class="action-ready" onclick="setStatus('${o.id}','Ready')">Ready</button><button class="action-complete" onclick="setStatus('${o.id}','Completed')">Complete</button></div></div>`).join(""):'<p class="muted">No orders recorded yet.</p>';$("ordersList").innerHTML=html}
@@ -604,7 +604,7 @@ async function bangwiUpdateKitchenStatus(o){
  const {error}=await bangwiSupabase.from("pos_orders").update({status}).eq("id",o.cloud_id).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID);
  if(error){console.error("Kitchen status sync:",error);bangwiSetCloudStatus("Kitchen sync error","#ffb5a9");}
 }
-async function bangwiSyncBill(o){
+async async function bangwiSyncBill(o){
  if(!bangwiCloudReady||!bangwiSupabase||!o)return false;
  try{
   const payload=bangwiOrderPayload(o);
@@ -852,7 +852,7 @@ function showLoyaltyCardQr(token,name){let url=loyaltyCustomerPageUrl(token),w=w
 async function searchLoyaltyMember(){await renderLoyalty();}
 function clearLoyaltySearch(){if($("loyaltySearchPhone"))$("loyaltySearchPhone").value="";renderLoyalty();}
 async function redeemLoyaltyReward(id){if(!confirm("Confirm this reward has been provided to the customer?"))return;try{const {data,error}=await bangwiSupabase.rpc("loyalty_redeem_reward",{p_reward_id:id});if(error)throw error;alert(data?.reward+" marked as redeemed.");await renderLoyalty();}catch(e){alert(e.message||"Unable to redeem reward.");}}
-async function creditLoyaltyVisit(order){
+async async function creditLoyaltyVisit(order){
  if(!order?.customerMobile||!bangwiCloudReady||!bangwiSupabase)return;
  try{
   const {data,error}=await bangwiSupabase.rpc("loyalty_record_visit",{p_phone:order.customerMobile,p_invoice_number:order.id,p_amount:Number(order.calc?.total||0)});
