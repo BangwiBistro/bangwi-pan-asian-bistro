@@ -589,7 +589,7 @@ function saveOrder(status){
  alert("Order "+o.id+" saved. "+(status==="New"?"Kitchen ticket is ready to print from Orders & KOT.":"Bill recorded."));
 }
 function renderOrders(){let html=orders.length?orders.map(o=>`<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>${o.id} · ${o.table}</b><span class="status ${o.status==="Ready"?"ready":o.status==="Preparing"?"preparing":o.status==="Completed"?"completed":"new"}">${o.status}</span></div><div class="muted">${new Date(o.date).toLocaleString()} · ${o.type} · ${o.payment}${o.customer?" · Customer: "+escapeAttr(o.customer):""}${o.customerMobile?" · Mobile: "+escapeAttr(o.customerMobile):""}</div>${o.items.map(i=>`<div class="lineitem"><span>${i.name} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join("")}<div class="total grand"><span>Total</span><span>${fmt(o.calc.total)}</span></div><div class="row no-print"><button class="action-kot" onclick="printKot('${o.id}')">Print KOT</button><button onclick="printBill('${o.id}')">Print Bill</button><button class="action-preparing" onclick="setStatus('${o.id}','Preparing')">Preparing</button><button class="action-ready" onclick="setStatus('${o.id}','Ready')">Ready</button><button class="action-complete" onclick="setStatus('${o.id}','Completed')">Complete</button></div></div>`).join(""):'<p class="muted">No orders recorded yet.</p>';$("ordersList").innerHTML=html}
-function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll();if(bangwiCloudReady)bangwiSyncBill(o)}
+function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll();if(bangwiCloudReady){if($("role").value==="kitchen")bangwiUpdateKitchenStatus(o);else bangwiSyncBill(o)}}
 function bangwiBillingUuid(){return crypto.randomUUID()}
 function bangwiOrderPayload(o){
  const c=o.calc||{},sub=Number(c.sub??(o.items||[]).reduce((n,x)=>n+Number(x.price||0)*Number(x.qty||0),0)),disc=Number(c.disc??(sub*Number(c.discountPercent||0)/100)),tax=Number(c.tax||0),total=Number(c.total??(sub-disc+tax));
@@ -597,6 +597,12 @@ function bangwiOrderPayload(o){
  const payments=(o.payments||[]).map(p=>{if(!p.client_payment_id)p.client_payment_id=bangwiBillingUuid();return {client_payment_id:p.client_payment_id,amount:Number(p.amount||0),method:p.method||"Cash",reference:p.reference||null}});
  if(!payments.length&&billPaid(o)>0){o.payments=[{client_payment_id:bangwiBillingUuid(),amount:billPaid(o),method:o.payment||"Cash",date:o.date}];return bangwiOrderPayload(o)}
  return {restaurant_id:BANGWI_CLOUD_CONFIG.RESTAURANT_ID,client_request_id:o.client_request_id,cloud_id:o.cloud_id||null,order_type:o.type==="Takeaway"?"takeaway":o.type==="Delivery"?"delivery":"dine_in",table_name:o.table&&o.table!=="—"&&o.table!=="Table not selected"?o.table:null,status:({New:"new",Preparing:"preparing",Ready:"ready",Completed:"completed",Billed:"new"})[o.status]||"new",customer_name:o.customer||null,customer_phone:o.customerMobile||null,subtotal:sub,discount:disc,tax,total,items:(o.items||[]).map(x=>({name:x.name,qty:x.qty,price:x.price,line_total:Number(x.price||0)*Number(x.qty||0),tax_rate:Number(x.tax_rate||0)})) ,payments};
+}
+async function bangwiUpdateKitchenStatus(o){
+ if(!bangwiCloudReady||!bangwiSupabase||!o?.cloud_id)return;
+ const status=({New:"new",Preparing:"preparing",Ready:"ready",Completed:"completed",Cancelled:"cancelled"})[o.status]||"new";
+ const {error}=await bangwiSupabase.from("pos_orders").update({status}).eq("id",o.cloud_id).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID);
+ if(error){console.error("Kitchen status sync:",error);bangwiSetCloudStatus("Kitchen sync error","#ffb5a9");}
 }
 async function bangwiSyncBill(o){
  if(!bangwiCloudReady||!bangwiSupabase||!o)return false;
