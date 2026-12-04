@@ -462,6 +462,8 @@ async function bangwiSignIn() {
     document.getElementById("cloudLogin").style.display = "none";
     bangwiSetCloudStatus("Cloud: connected", "#b9e5c5");
     if (typeof window.bangwiAppInit === "function") window.bangwiAppInit();
+    await bangwiLoadCloudBilling();
+    bangwiSubscribeBilling();
     if (!row) await bangwiSaveCloudState();
   } catch (e) {
     console.error("Bang'wi sign-in:", e);
@@ -534,6 +536,8 @@ window.bootBangwiCloud = async function(appInit) {
     document.getElementById("cloudLogin").style.display = "none";
     bangwiSetCloudStatus("Cloud: connected", "#b9e5c5");
     if (typeof window.bangwiAppInit === "function") window.bangwiAppInit();
+    await bangwiLoadCloudBilling();
+    bangwiSubscribeBilling();
     if (!row) await bangwiSaveCloudState();
   } catch (e) {
     console.error("Bang'wi cloud load:", e);
@@ -580,11 +584,72 @@ function saveOrder(status){
   orders.unshift(o);
  }
  persist();cart=[];editingOrderId=null;renderCart();renderAll();
+ if(bangwiCloudReady)bangwiSyncBill(o);else alert("Cloud sign-in is required to share this bill across devices.");
  if(o.paymentStatus==="Paid")creditLoyaltyVisit(o);
  alert("Order "+o.id+" saved. "+(status==="New"?"Kitchen ticket is ready to print from Orders & KOT.":"Bill recorded."));
 }
 function renderOrders(){let html=orders.length?orders.map(o=>`<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>${o.id} · ${o.table}</b><span class="status ${o.status==="Ready"?"ready":o.status==="Preparing"?"preparing":o.status==="Completed"?"completed":"new"}">${o.status}</span></div><div class="muted">${new Date(o.date).toLocaleString()} · ${o.type} · ${o.payment}${o.customer?" · Customer: "+escapeAttr(o.customer):""}${o.customerMobile?" · Mobile: "+escapeAttr(o.customerMobile):""}</div>${o.items.map(i=>`<div class="lineitem"><span>${i.name} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join("")}<div class="total grand"><span>Total</span><span>${fmt(o.calc.total)}</span></div><div class="row no-print"><button class="action-kot" onclick="printKot('${o.id}')">Print KOT</button><button onclick="printBill('${o.id}')">Print Bill</button><button class="action-preparing" onclick="setStatus('${o.id}','Preparing')">Preparing</button><button class="action-ready" onclick="setStatus('${o.id}','Ready')">Ready</button><button class="action-complete" onclick="setStatus('${o.id}','Completed')">Complete</button></div></div>`).join(""):'<p class="muted">No orders recorded yet.</p>';$("ordersList").innerHTML=html}
 function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll()}
+function bangwiBillingUuid(){return crypto.randomUUID()}
+function bangwiOrderPayload(o){
+ const c=o.calc||{},sub=Number(c.sub??(o.items||[]).reduce((n,x)=>n+Number(x.price||0)*Number(x.qty||0),0)),disc=Number(c.disc??(sub*Number(c.discountPercent||0)/100)),tax=Number(c.tax||0),total=Number(c.total??(sub-disc+tax));
+ if(!o.client_request_id)o.client_request_id=bangwiBillingUuid();
+ const payments=(o.payments||[]).map(p=>{if(!p.client_payment_id)p.client_payment_id=bangwiBillingUuid();return {client_payment_id:p.client_payment_id,amount:Number(p.amount||0),method:p.method||"Cash",reference:p.reference||null}});
+ if(!payments.length&&billPaid(o)>0){o.payments=[{client_payment_id:bangwiBillingUuid(),amount:billPaid(o),method:o.payment||"Cash",date:o.date}];return bangwiOrderPayload(o)}
+ return {restaurant_id:BANGWI_CLOUD_CONFIG.RESTAURANT_ID,client_request_id:o.client_request_id,cloud_id:o.cloud_id||null,order_type:o.type==="Takeaway"?"takeaway":o.type==="Delivery"?"delivery":"dine_in",table_name:o.table&&o.table!=="—"&&o.table!=="Table not selected"?o.table:null,status:({New:"new",Preparing:"preparing",Ready:"ready",Completed:"completed",Billed:"new"})[o.status]||"new",customer_name:o.customer||null,customer_phone:o.customerMobile||null,subtotal:sub,discount:disc,tax,total,items:(o.items||[]).map(x=>({name:x.name,qty:x.qty,price:x.price,line_total:Number(x.price||0)*Number(x.qty||0),tax_rate:Number(x.tax_rate||0)})) ,payments};
+}
+async function bangwiSyncBill(o){
+ if(!bangwiCloudReady||!bangwiSupabase||!o)return false;
+ try{
+  const payload=bangwiOrderPayload(o);
+  const {data,error}=await bangwiSupabase.rpc("bangwi_save_pos_bill",{p_order:payload,p_payments:payload.payments});
+  if(error)throw error;
+  if(data?.id)o.cloud_id=data.id;
+  if(data?.order_number)o.cloud_order_number=data.order_number;
+  o.paidAmount=Number(data?.paid_amount??billPaid(o));
+  o.paymentStatus=o.paidAmount>=billTotal(o)-0.009?"Paid":o.paidAmount>0?"Partial":"Unpaid";
+  if(o.paymentStatus==="Paid")o.status="Completed";
+  localStorage.setItem("bw3_orders",JSON.stringify(orders));
+  bangwiSetCloudStatus("Cloud billing: synced","#b9e5c5");
+  return true;
+ }catch(e){console.error("Bang'wi bill sync:",e);bangwiSetCloudStatus("Billing sync error","#ffb5a9");alert("Bill saved on this device but cloud sync failed: "+(e.message||"Unknown error")+". Please retry from Billing Management.");return false}
+}
+function bangwiMapCloudOrder(row){
+ const items=(row.pos_order_items||[]).map(x=>({id:x.menu_item_id||x.id,name:x.item_name,qty:Number(x.quantity),price:Number(x.unit_price),tax_rate:Number(x.tax_rate||0)}));
+ const payments=(row.pos_payments||[]).map(p=>({client_payment_id:p.client_payment_id||p.id,amount:Number(p.amount),method:p.method==="upi"?"UPI":p.method==="card"?"Card":p.method==="other"?"Other":"Cash",date:p.created_at,reference:p.reference}));
+ const sub=Number(row.subtotal||0),disc=Number(row.discount||0),tax=Number(row.tax||0),total=Number(row.total||0);
+ const paid=payments.reduce((n,p)=>n+p.amount,0);
+ const table=row.pos_dining_tables?.table_name||"—";
+ return {id:"BW"+String(row.order_number).padStart(7,"0"),cloud_id:row.id,cloud_order_number:row.order_number,client_request_id:row.client_request_id||undefined,date:row.created_at,type:row.order_type==="takeaway"?"Takeaway":row.order_type==="delivery"?"Delivery":"Dine-in",table,customer:row.customer_name||"",customerMobile:row.customer_phone||"",payment:payments.at(-1)?.method||"Unpaid",paymentStatus:row.payment_status==="paid"?"Paid":row.payment_status==="part_paid"?"Partial":"Unpaid",paidAmount:paid,payments,items,calc:{sub,disc,discountPercent:sub?disc/sub*100:0,tax,total,rate:0},status:row.status==="preparing"?"Preparing":row.status==="ready"?"Ready":row.status==="completed"?"Completed":row.status==="cancelled"?"Cancelled":"New"};
+}
+async function bangwiLoadCloudBilling(){
+ if(!bangwiCloudReady||!bangwiSupabase)return;
+ try{
+  const {data:rows,error}=await bangwiSupabase.from("pos_orders").select("*,pos_dining_tables(table_name),pos_order_items(*),pos_payments(*)").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("source","pos").order("created_at",{ascending:false}).limit(500);
+  if(error)throw error;
+  const cloud=(rows||[]).map(bangwiMapCloudOrder),ids=new Set(cloud.map(o=>o.cloud_id));
+  const pending=orders.filter(o=>!o.cloud_id);
+  orders=[...cloud,...pending.filter(o=>!ids.has(o.cloud_id))];
+  const {data:tables, error:tableError}=await bangwiSupabase.from("pos_dining_tables").select("table_name").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("active",true).order("created_at");
+  if(tableError)throw tableError;
+  if(tables?.length){tableNames=tables.map(t=>t.table_name);localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));}
+  localStorage.setItem("bw3_orders",JSON.stringify(orders));
+  renderAll();
+  // Migrate local-only bills safely; stable request IDs make retries idempotent.
+  for(const o of pending)if(!o.cloud_id)await bangwiSyncBill(o);
+  bangwiSetCloudStatus("Cloud billing: live","#b9e5c5");
+ }catch(e){console.error("Cloud billing load:",e);bangwiSetCloudStatus("Cloud billing unavailable","#ffb5a9");}
+}
+function bangwiSubscribeBilling(){
+ if(!bangwiCloudReady||!bangwiSupabase)return;
+ if(window.bangwiBillingChannel)bangwiSupabase.removeChannel(window.bangwiBillingChannel);
+ window.bangwiBillingChannel=bangwiSupabase.channel("bangwi-billing-live")
+  .on("postgres_changes",{event:"*",schema:"public",table:"pos_orders",filter:"restaurant_id=eq.bangwi-pan-asian-bistro"},()=>bangwiLoadCloudBilling())
+  .on("postgres_changes",{event:"*",schema:"public",table:"pos_payments",filter:"restaurant_id=eq.bangwi-pan-asian-bistro"},()=>bangwiLoadCloudBilling())
+  .on("postgres_changes",{event:"*",schema:"public",table:"pos_order_items"},()=>bangwiLoadCloudBilling())
+  .on("postgres_changes",{event:"*",schema:"public",table:"pos_dining_tables",filter:"restaurant_id=eq.bangwi-pan-asian-bistro"},()=>bangwiLoadCloudBilling())
+  .subscribe();
+}
 function billTotal(o){return Number(o.calc?.total??(o.items||[]).reduce((n,x)=>n+Number(x.price||0)*Number(x.qty||0),0))}
 function billPaid(o){if(o.paymentStatus==="Paid")return billTotal(o);if(o.paidAmount!=null)return Math.max(0,Number(o.paidAmount)||0);return o.payment&&o.payment!=="Unpaid"&&(o.status==="Billed"||o.status==="Completed")?billTotal(o):0}
 function billDue(o){return Math.max(0,billTotal(o)-billPaid(o))}
@@ -592,7 +657,7 @@ function billPaymentState(o){let due=billDue(o);return due<=0.009?"Paid":billPai
 function billIsOpen(o){return o.status!=="Completed"||billDue(o)>0.009}
 function startTableOrder(encodedTable){let table=decodeURIComponent(encodedTable);$("orderType").value="Dine-in";$("tableSelect").value=table;editingOrderId=null;cart=[];$("customer").value="";$("customerMobile").value="";$("discount").value="0";renderCart();go("pos")}
 function editRunningOrder(id){let o=orders.find(x=>x.id===id);if(!o||!billIsOpen(o)||billPaymentState(o)==="Paid")return alert("This order is not available for editing.");editingOrderId=id;cart=(o.items||[]).map(x=>({...x}));$("orderType").value=o.type||"Dine-in";$("tableSelect").value=o.table||"";$("customer").value=o.customer||"";$("customerMobile").value=o.customerMobile||"";$("discount").value=o.calc?.discountPercent||0;$("gst").value=o.calc?.rate||0;$("payment").value=o.payment==="Unpaid"?"Unpaid":(o.payment||"Cash");renderCart();go("pos")}
-function recordBillPayment(id){let o=orders.find(x=>x.id===id);if(!o)return;let due=billDue(o);if(due<=0.009)return alert("This bill is already fully paid.");let raw=prompt("Balance due: "+fmt(due)+"\nEnter amount received:",due.toFixed(2));if(raw===null)return;let amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>due+0.009)return alert("Enter a valid amount up to "+fmt(due)+".");let method=prompt("Payment method: Cash, UPI, Card or Other","Cash");if(method===null)return;method=method.trim()||"Cash";o.payments=o.payments||[];o.payments.push({amount,method,date:new Date().toISOString()});o.paidAmount=billPaid(o)+amount;o.payment=method;o.paymentStatus=o.paidAmount>=billTotal(o)-0.009?"Paid":"Partial";if(o.paymentStatus==="Paid"){o.paidAmount=billTotal(o);o.status="Completed";}persist();renderAll();if(o.paymentStatus==="Paid")creditLoyaltyVisit(o);alert(o.paymentStatus==="Paid"?"Bill fully settled.":"Payment recorded. Balance due: "+fmt(billDue(o)));}
+function recordBillPayment(id){let o=orders.find(x=>x.id===id);if(!o)return;let due=billDue(o);if(due<=0.009)return alert("This bill is already fully paid.");let raw=prompt("Balance due: "+fmt(due)+"\nEnter amount received:",due.toFixed(2));if(raw===null)return;let amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>due+0.009)return alert("Enter a valid amount up to "+fmt(due)+".");let method=prompt("Payment method: Cash, UPI, Card or Other","Cash");if(method===null)return;method=method.trim()||"Cash";o.payments=o.payments||[];o.payments.push({client_payment_id:bangwiBillingUuid(),amount,method,date:new Date().toISOString()});o.paidAmount=billPaid(o)+amount;o.payment=method;o.paymentStatus=o.paidAmount>=billTotal(o)-0.009?"Paid":"Partial";if(o.paymentStatus==="Paid"){o.paidAmount=billTotal(o);o.status="Completed";}persist();renderAll();if(bangwiCloudReady)bangwiSyncBill(o);if(o.paymentStatus==="Paid")creditLoyaltyVisit(o);alert(o.paymentStatus==="Paid"?"Bill fully settled.":"Payment recorded. Balance due: "+fmt(billDue(o)));}
 function renderBilling(){
  const grid=$("billingTableGrid"),register=$("billingRegister");if(!grid||!register)return;
  const active=orders.filter(billIsOpen),due=orders.filter(o=>billDue(o)>0.009),today=new Date().toDateString();
