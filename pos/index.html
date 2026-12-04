@@ -761,7 +761,7 @@ async function printBangwiQrKot(id){
  const {data:o,error}=await bangwiSupabase.from("pos_orders").select("*,pos_order_items(*),pos_dining_tables(table_name)").eq("id",id).single();
  if(error||!o)return alert("Could not load this KOT.");
  const w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");
- w.document.write('<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG\'WI · KITCHEN TICKET</h3>QR Order #'+o.order_number+'<br>'+escapeAttr(o.pos_dining_tables?.table_name||"Table")+'<br>'+new Date(o.created_at).toLocaleString()+'<hr>'+(o.pos_order_items||[]).map(x=>'<p><b>'+x.quantity+' × '+escapeAttr(x.item_name)+'</b></p>').join("")+'<script>window.onload=()=>window.print()<\\/script></body></html>');w.document.close();
+ w.document.write('<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG\'WI · KITCHEN TICKET</h3>QR Order #'+o.order_number+'<br>'+escapeAttr(o.pos_dining_tables?.table_name||"Table")+'<br>'+new Date(o.created_at).toLocaleString()+'<hr>'+(o.pos_order_items||[]).map(x=>'<p><b>'+x.quantity+' × '+escapeAttr(x.item_name)+'</b></p>').join("")+'</body></html>');w.document.close();w.focus();w.print();
 }
 function startBangwiQrRealtime(){
  if(!bangwiSupabase||!bangwiCloudReady)return;
