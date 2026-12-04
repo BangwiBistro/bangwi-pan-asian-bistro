@@ -252,7 +252,7 @@ a.button-link{display:inline-block;padding:9px 12px;border:1px solid var(--line)
  </section>
  <section id="page-tables" class="hide"><div class="pagehead"><div><h1>Table management</h1><div class="muted">Owner can name tables to match the restaurant floor plan</div></div></div><div class="panel"><div class="row"><input id="tableCount" type="number" min="1" max="100" value="15" style="width:110px"><button class="gold" onclick="setTableCount()">Set number of tables</button><button onclick="resetTableNames()">Reset default names</button></div><div id="tableNameEditor" class="row" style="margin-top:12px"></div></div><div class="tablegrid" id="tableGrid"></div></section>
  <section id="page-billing" class="hide">
-  <div class="pagehead"><div><h1>Billing Management</h1><div class="muted">Table-first billing · running orders · split payments · bill settlement</div></div><div class="row"><button onclick="showPage('tables')">Floor plan</button><button class="gold" onclick="go('pos')">＋ New order</button><button onclick="renderBilling()">Refresh</button></div></div>
+  <div class="pagehead"><div><h1>Billing Management</h1><div class="muted">Table-first billing · running orders · split payments · bill settlement</div></div><div class="row"><button onclick="showPage('tables')">Floor plan</button><button class="gold" onclick="go('pos')">＋ New order</button><button onclick="if(bangwiCloudReady)bangwiLoadCloudBilling();else renderBilling()">Refresh</button></div></div>
   <div class="cards">
    <div class="card"><div class="kpi-label">Active tables</div><div class="kpi" id="billActiveTables">0</div><div class="kpi-note">Tables with open orders</div></div>
    <div class="card"><div class="kpi-label">Bills awaiting payment</div><div class="kpi" id="billDueCount">0</div><div class="kpi-note">Unpaid / partially paid</div></div>
@@ -577,6 +577,7 @@ async function saveOrder(status){
  let o=editingOrderId?orders.find(x=>x.id===editingOrderId):null;
  if(o){
   if(billPaymentState(o)==="Paid")return alert("This bill is already settled. Start a new order instead.");
+  if(amounts.total+0.009<billPaid(o))return alert("The revised bill total cannot be lower than the amount already collected ("+fmt(billPaid(o))+"). Please adjust the bill before saving.");
   o.items=cart.map(x=>({...x}));o.calc=amounts;o.type=type;o.table=table;o.customer=$("customer").value.trim();o.customerMobile=$("customerMobile").value.trim();o.date=new Date().toISOString();
   if(status==="Billed"){let alreadyPaid=billPaid(o);o.status=method==="Unpaid"?"Billed":"Completed";o.payment=method;o.paymentStatus=method==="Unpaid"?(alreadyPaid>0?"Partial":"Unpaid"):"Paid";o.paidAmount=method==="Unpaid"?alreadyPaid:amounts.total;o.payments=o.payments||[];if(method!=="Unpaid"&&amounts.total>alreadyPaid)o.payments.push({amount:amounts.total-alreadyPaid,method,date:new Date().toISOString()});}
  }else{
