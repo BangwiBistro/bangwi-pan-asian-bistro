@@ -590,7 +590,7 @@ function renderSalesReport(){if(!$("salesReportDate"))return;let period=$("sales
 function setSalesCompare(){renderSalesReport();alert("The selected day, week or month is compared with the immediately previous matching period.")}
 function renderOverview(){let sales=orders.reduce((s,o)=>s+o.calc.total,0),ex=expenses.reduce((s,x)=>s+x.amount,0);$("salesKpi").textContent=fmt(sales);$("ordersKpi").textContent=orders.length;$("expenseKpi").textContent=fmt(ex);$("balanceKpi").textContent=fmt(sales-ex);$("recentOrders").innerHTML=orders.slice(0,6).map(o=>`<div class="lineitem"><span>${o.id} · ${o.table}<br><small class="muted">${new Date(o.date).toLocaleString()}</small></span><b>${fmt(o.calc.total)}</b></div>`).join("")||'<p class="muted">No sales recorded.</p>';renderDeviceCounts();renderPageViewStats();renderSalesReport()}
 let bangwiQrMenuSyncTimer=null,bangwiQrMenuSyncBusy=false;
-async function syncBangwiQrMenu(){
+async async function syncBangwiQrMenu(){
  if(!bangwiSupabase||!bangwiCloudReady||bangwiQrMenuSyncBusy)return;
  bangwiQrMenuSyncBusy=true;
  try{
