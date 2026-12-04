@@ -397,9 +397,10 @@ function renderQrCart(){
  document.getElementById('qrCartTotal').textContent=qrMoney(lines.reduce((n,x)=>n+x.price*x.quantity,0));
 }
 function changeQrQty(id,delta){let x=qrCart.get(id);if(!x)return;x.quantity+=delta;if(x.quantity<1)qrCart.delete(id);else if(x.quantity<=20)qrCart.set(id,x);else x.quantity=20;renderQrCart();}
+function qrSelectCategory(encoded){qrCategory=decodeURIComponent(encoded);renderQrMenu();}
 function renderQrMenu(){
  const cats=['All',...new Set(qrMenuData.items.map(x=>x.category||'Menu'))];
- document.getElementById('qrMenuCategories').innerHTML=cats.map(c=>'<button type="button" class="'+(qrCategory===c?'btn':'btn outline')+'" onclick="qrCategory=\''+qrEsc(c).replace(/'/g,"\\'")+'\';renderQrMenu()">'+qrEsc(c)+'</button>').join('');
+ document.getElementById('qrMenuCategories').innerHTML=cats.map(c=>'<button type="button" class="'+(qrCategory===c?'btn':'btn outline')+'" onclick="qrSelectCategory(\''+encodeURIComponent(c).replace(/'/g,'%27')+'\')">'+qrEsc(c)+'</button>').join('');
  const items=qrMenuData.items.filter(x=>qrCategory==='All'||(x.category||'Menu')===qrCategory);
  document.getElementById('qrMenuItems').innerHTML=items.map(x=>'<article style="background:#fff;border:1px solid #e8dfd1;padding:12px;border-radius:3px">'+(x.photoUrl?'<img src="'+qrEsc(x.photoUrl)+'" alt="'+qrEsc(x.name)+'" style="width:100%;height:140px;object-fit:cover" loading="lazy">':'')+'<div style="font-size:11px;color:#9b3528;margin-top:8px">'+qrEsc(x.category)+'</div><h3 style="font:21px Georgia,serif;margin:7px 0">'+qrEsc(x.name)+'</h3><div style="display:flex;justify-content:space-between;align-items:center"><b>₹'+qrMoney(x.price)+'</b><button type="button" class="btn" onclick="addQrItem(\''+x.id+'\')">Add</button></div></article>').join('')||'<p>No items available in this category.</p>';
 }
