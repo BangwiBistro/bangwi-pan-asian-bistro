@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#1d2922">
 <style>
 :root{--ink:#18221d;--cream:#f7f2e8;--gold:#c79b55;--red:#9b3528;--muted:#6c746d;--green:#1d2922}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,Arial,sans-serif;color:var(--ink);background:var(--cream)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+[hidden]{display:none!important}body{margin:0;font-family:Inter,Arial,sans-serif;color:var(--ink);background:var(--cream)}
 a{color:inherit;text-decoration:none}.wrap{width:min(1140px,92%);margin:auto}
 nav{display:flex;justify-content:space-between;align-items:center;padding:22px 0;gap:20px}
 .logo{font-family:Georgia,serif;font-size:42px;font-weight:bold;line-height:1;letter-spacing:-1px}.logo span{display:block;font:13px Arial;letter-spacing:5px;color:var(--red);margin-top:7px;font-weight:700}
@@ -119,6 +120,7 @@ footer{padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justi
 </div></section>
 <section id="menu" class="menu">
 <div class="wrap">
+<div id="tableQrNotice" class="table-qr-notice" hidden style="margin:0 auto 24px;padding:16px 20px;background:#1d2922;color:#f7f2e8;border-left:4px solid #c79b55;border-radius:3px"><strong id="tableQrName" style="font-size:18px"></strong><div style="font-size:13px;margin-top:5px">Welcome to Bang’wi! Browse the menu and send your order request. Your table details will be included automatically.</div></div>
   <div class="sectionhead">
     <div class="kicker">Explore our menu</div>
     <h2>Asian flavors, made for you.</h2>
@@ -154,6 +156,7 @@ footer{padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justi
   <div class="orderpanel" id="whatsapp-order">
     <div><div class="kicker">Order directly</div><h2>What are you craving?</h2><p>Choose a dish and quantity. Your order request will open in WhatsApp for you to send to our team.</p></div>
     <form id="orderForm">
+      <input type="hidden" id="qrTableName" value="">
       <div class="full"><label for="orderDish">Dish *</label><select id="orderDish" required><option value="">Select a dish</option><option>Shin Ramen Bowl</option><option>Pad Thai Noodles</option><option>Hakka Noodles</option><option>Chinese Fried Rice</option><option>Rice & Main Course</option><option>Asian Appetizers</option>
 <option>Red Tea</option><option>Milk Tea</option><option>Black Coffee</option><option>Milk Coffee</option>
 <option>Fresh Lime Soda</option><option>Classic Virgin Mojito</option><option>Blue Lagoon</option><option>Kala Khatta</option><option>Berry Bliss Mojito</option><option>Cucumber Basil Smash</option><option>Apple Zest Mojito</option>
@@ -354,6 +357,17 @@ document.querySelectorAll('.orderitem').forEach(button=>{
    document.getElementById('whatsapp-order').scrollIntoView({behavior:'smooth'});
  });
 });
+// Read the table identity embedded in a printed table QR code.
+const bangwiParams=new URLSearchParams(window.location.search);
+const bangwiQrTable=bangwiParams.get('table')||'';
+if(bangwiQrTable){
+ const safeTable=bangwiQrTable.trim().slice(0,60);
+ document.getElementById('qrTableName').value=safeTable;
+ document.getElementById('tableQrName').textContent='You are ordering from: '+safeTable;
+ document.getElementById('tableQrNotice').hidden=false;
+ document.getElementById('orderAddress').value='Dine-in · '+safeTable;
+ document.getElementById('orderAddress').placeholder='Your table: '+safeTable;
+}
 document.getElementById('orderForm').addEventListener('submit',function(e){
  e.preventDefault();
  const dish=document.getElementById('orderDish').value;
@@ -363,7 +377,8 @@ document.getElementById('orderForm').addEventListener('submit',function(e){
  const phone=document.getElementById('orderPhone').value;
  const address=document.getElementById('orderAddress').value;
  const notes=document.getElementById('orderNotes').value||'None';
- const message=`Hello Bang'wi Pan Asian Bistro! I'd like to place an order request.%0ADish: ${encodeURIComponent(dish)}%0APreference: ${encodeURIComponent(style)}%0AQuantity: ${encodeURIComponent(qty)}%0AName: ${encodeURIComponent(name)}%0APhone: ${encodeURIComponent(phone)}%0ADelivery/Pickup: ${encodeURIComponent(address)}%0AExtra instructions: ${encodeURIComponent(notes)}%0APlease confirm price and availability.`;
+ const table=document.getElementById('qrTableName').value||'Not specified';
+ const message=`Hello Bang'wi Pan Asian Bistro! I'd like to place an order request.%0ATable: ${encodeURIComponent(table)}%0ADish: ${encodeURIComponent(dish)}%0APreference: ${encodeURIComponent(style)}%0AQuantity: ${encodeURIComponent(qty)}%0AName: ${encodeURIComponent(name)}%0APhone: ${encodeURIComponent(phone)}%0ADelivery/Pickup: ${encodeURIComponent(address)}%0AExtra instructions: ${encodeURIComponent(notes)}%0APlease confirm price and availability.`;
  window.open('https://wa.me/919643676050?text='+message,'_blank','noopener');
 });
 
