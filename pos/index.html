@@ -589,7 +589,7 @@ function saveOrder(status){
  alert("Order "+o.id+" saved. "+(status==="New"?"Kitchen ticket is ready to print from Orders & KOT.":"Bill recorded."));
 }
 function renderOrders(){let html=orders.length?orders.map(o=>`<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>${o.id} · ${o.table}</b><span class="status ${o.status==="Ready"?"ready":o.status==="Preparing"?"preparing":o.status==="Completed"?"completed":"new"}">${o.status}</span></div><div class="muted">${new Date(o.date).toLocaleString()} · ${o.type} · ${o.payment}${o.customer?" · Customer: "+escapeAttr(o.customer):""}${o.customerMobile?" · Mobile: "+escapeAttr(o.customerMobile):""}</div>${o.items.map(i=>`<div class="lineitem"><span>${i.name} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join("")}<div class="total grand"><span>Total</span><span>${fmt(o.calc.total)}</span></div><div class="row no-print"><button class="action-kot" onclick="printKot('${o.id}')">Print KOT</button><button onclick="printBill('${o.id}')">Print Bill</button><button class="action-preparing" onclick="setStatus('${o.id}','Preparing')">Preparing</button><button class="action-ready" onclick="setStatus('${o.id}','Ready')">Ready</button><button class="action-complete" onclick="setStatus('${o.id}','Completed')">Complete</button></div></div>`).join(""):'<p class="muted">No orders recorded yet.</p>';$("ordersList").innerHTML=html}
-function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll()}
+function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll();if(bangwiCloudReady)bangwiSyncBill(o)}
 function bangwiBillingUuid(){return crypto.randomUUID()}
 function bangwiOrderPayload(o){
  const c=o.calc||{},sub=Number(c.sub??(o.items||[]).reduce((n,x)=>n+Number(x.price||0)*Number(x.qty||0),0)),disc=Number(c.disc??(sub*Number(c.discountPercent||0)/100)),tax=Number(c.tax||0),total=Number(c.total??(sub-disc+tax));
@@ -602,6 +602,7 @@ async function bangwiSyncBill(o){
  if(!bangwiCloudReady||!bangwiSupabase||!o)return false;
  try{
   const payload=bangwiOrderPayload(o);
+  localStorage.setItem("bw3_orders",JSON.stringify(orders));
   const {data,error}=await bangwiSupabase.rpc("bangwi_save_pos_bill",{p_order:payload,p_payments:payload.payments});
   if(error)throw error;
   if(data?.id)o.cloud_id=data.id;
@@ -625,9 +626,9 @@ function bangwiMapCloudOrder(row){
 async function bangwiLoadCloudBilling(){
  if(!bangwiCloudReady||!bangwiSupabase)return;
  try{
-  const {data:rows,error}=await bangwiSupabase.from("pos_orders").select("*,pos_dining_tables(table_name),pos_order_items(*),pos_payments(*)").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("source","pos").order("created_at",{ascending:false}).limit(500);
+  const {data:rows,error}=await bangwiSupabase.from("pos_orders").select("*,pos_dining_tables(table_name),pos_order_items(*),pos_payments(*)").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).in("source",["pos","qr"]).order("created_at",{ascending:false}).limit(500);
   if(error)throw error;
-  const cloud=(rows||[]).map(bangwiMapCloudOrder),ids=new Set(cloud.map(o=>o.cloud_id));
+  const cloud=(rows||[]).filter(r=>r.source==="pos"||(r.source==="qr"&&r.accepted_at)).map(bangwiMapCloudOrder),ids=new Set(cloud.map(o=>o.cloud_id));
   const pending=orders.filter(o=>!o.cloud_id);
   orders=[...cloud,...pending.filter(o=>!ids.has(o.cloud_id))];
   const {data:tables, error:tableError}=await bangwiSupabase.from("pos_dining_tables").select("table_name").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("active",true).order("created_at");
