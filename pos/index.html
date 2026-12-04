@@ -677,7 +677,69 @@ function renderPayrollTable(){let host=$("salaryTable");if(!host)return;let filt
 function exportPayrollCsv(){let rows=[["Month","Employee ID","Employee","Designation","Gross","PF","ESI","TDS","Professional Tax","Advance","Total Deductions","Net Payable","Paid","Balance"],...payrollRecords.map(p=>[p.month,p.employeeId,p.name,p.designation,p.gross,p.pf,p.esi,p.tds,0,p.advance,p.deductions,p.net,p.paid,p.balance])];let csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="bangwi-monthly-payroll.csv";a.click();URL.revokeObjectURL(a.href);}
 function renderSalary(){renderEmployees();renderPayrollTable();if($("empId")&&!$("empId").value&&!editingEmployeeId)$("empId").value=nextEmployeeId();}
 function renderAll(){renderProducts();renderCart();renderOrders();renderTables();renderKitchen();renderMenu();renderStock();renderExpenses();renderOverview();renderLoyalty();renderAttendance();renderSalary()}
-function init(){trackBangwiPageView();renderGbpTools();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base=localStorage.getItem("bw3_base");$("baseUrl").value=base||"https://bangwibistro.github.io/bangwi-pan-asian-bistro/";saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
+let bangwiQrRealtime=null;
+async function loadBangwiQrOrders(){
+ if(!bangwiSupabase||!bangwiCloudReady)return;
+ const {data,error}=await bangwiSupabase.from("pos_orders")
+  .select("*, pos_order_items(*), pos_dining_tables(table_name)")
+  .eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("source","qr")
+  .order("created_at",{ascending:false}).limit(100);
+ if(error){console.error("QR order refresh:",error);return;}
+ renderBangwiQrOrders(data||[]);
+}
+function qrOrderCard(o,mode){
+ const table=o.pos_dining_tables?.table_name||"Table";
+ const items=(o.pos_order_items||[]).map(x=>'<div class="lineitem"><span>'+escapeAttr(x.quantity+' × '+x.item_name)+'</span><b>'+fmt(x.line_total)+'</b></div>').join("");
+ const total=fmt(o.total);
+ const stamp=new Date(o.created_at).toLocaleString();
+ const accept=mode==="inbox"?'<button class="gold" onclick="acceptBangwiQrOrder(\''+o.id+'\')">Accept & send to kitchen</button><button onclick="declineBangwiQrOrder(\''+o.id+'\')">Decline</button>':"";
+ const kitchen=mode==="kitchen"?'<div class="row"><button onclick="setBangwiQrStatus(\''+o.id+'\',\'preparing\')">Start preparing</button><button class="gold" onclick="setBangwiQrStatus(\''+o.id+'\',\'ready\')">Ready</button><button onclick="setBangwiQrStatus(\''+o.id+'\',\'completed\')">Served / complete</button><button onclick="printBangwiQrKot(\''+o.id+'\')">Print KOT</button></div>':"";
+ return '<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>QR Order #'+o.order_number+' · '+escapeAttr(table)+'</b><span class="status">'+escapeAttr(o.status)+'</span></div><div class="muted">'+escapeAttr(stamp)+' · '+escapeAttr(o.customer_name||"Guest")+' · '+escapeAttr(o.customer_phone||"")+'</div>'+items+'<div class="total grand"><span>Total</span><b>'+total+'</b></div>'+(o.notes?'<p class="muted">Notes: '+escapeAttr(o.notes)+'</p>':"")+accept+kitchen+'</div>';
+}
+function renderBangwiQrOrders(rows){
+ const pending=rows.filter(o=>!o.accepted_at&&o.status!=="cancelled");
+ const accepted=rows.filter(o=>o.accepted_at&&o.status!=="completed"&&o.status!=="cancelled");
+ const kitchen=rows.filter(o=>o.accepted_at&&o.status!=="completed"&&o.status!=="cancelled");
+ const put=(id,data,mode,empty)=>{let el=$(id);if(el)el.innerHTML=data.length?data.map(o=>qrOrderCard(o,mode)).join(""):'<p class="muted">'+empty+'</p>';};
+ put("qrOrderInbox",pending,"inbox","No QR orders waiting for approval.");
+ put("qrAcceptedOrders",accepted,"accepted","No accepted QR orders.");
+ put("qrKitchenOrders",kitchen,"kitchen","No accepted QR orders for the kitchen.");
+}
+async function acceptBangwiQrOrder(id){
+ if(!bangwiSupabase||!bangwiCloudReady)return alert("Connect the cloud POS first.");
+ const {data:userData}=await bangwiSupabase.auth.getUser();
+ const {error}=await bangwiSupabase.from("pos_orders").update({accepted_at:new Date().toISOString(),accepted_by:userData.user?.id||null}).eq("id",id).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).is("accepted_at",null);
+ if(error)return alert("Could not accept order: "+error.message);
+ await loadBangwiQrOrders();
+}
+async function declineBangwiQrOrder(id){
+ if(!confirm("Decline this customer order?"))return;
+ const {error}=await bangwiSupabase.from("pos_orders").update({status:"cancelled"}).eq("id",id).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).is("accepted_at",null);
+ if(error)return alert("Could not decline order: "+error.message);
+ await loadBangwiQrOrders();
+}
+async function setBangwiQrStatus(id,status){
+ const {error}=await bangwiSupabase.from("pos_orders").update({status}).eq("id",id).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).not("accepted_at","is",null);
+ if(error)return alert("Could not update order: "+error.message);
+ await loadBangwiQrOrders();
+}
+async function printBangwiQrKot(id){
+ const {data:o,error}=await bangwiSupabase.from("pos_orders").select("*,pos_order_items(*),pos_dining_tables(table_name)").eq("id",id).single();
+ if(error||!o)return alert("Could not load this KOT.");
+ const w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");
+ w.document.write('<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG\'WI · KITCHEN TICKET</h3>QR Order #'+o.order_number+'<br>'+escapeAttr(o.pos_dining_tables?.table_name||"Table")+'<br>'+new Date(o.created_at).toLocaleString()+'<hr>'+(o.pos_order_items||[]).map(x=>'<p><b>'+x.quantity+' × '+escapeAttr(x.item_name)+'</b></p>').join("")+'<script>window.onload=()=>window.print()<\\/script></body></html>');w.document.close();
+}
+function startBangwiQrRealtime(){
+ if(!bangwiSupabase||!bangwiCloudReady)return;
+ if(bangwiQrRealtime)bangwiSupabase.removeChannel(bangwiQrRealtime);
+ loadBangwiQrOrders();
+ bangwiQrRealtime=bangwiSupabase.channel("bangwi-qr-orders-live")
+  .on("postgres_changes",{event:"*",schema:"public",table:"pos_orders",filter:"restaurant_id=eq."+BANGWI_CLOUD_CONFIG.RESTAURANT_ID},()=>loadBangwiQrOrders())
+  .on("postgres_changes",{event:"*",schema:"public",table:"pos_order_items"},()=>loadBangwiQrOrders())
+  .subscribe();
+ syncBangwiQrTables().then(makeQrs).catch(e=>console.error("QR table sync:",e));
+}
+function init(){trackBangwiPageView();renderGbpTools();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base=localStorage.getItem("bw3_base");$("baseUrl").value=base||"https://bangwibistro.github.io/bangwi-pan-asian-bistro/";saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();startBangwiQrRealtime();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
 ["staffAttIn","staffAttOut"].forEach(id=>{let el=$(id);if(el)el.addEventListener("change",updateAttendanceHours);});
 window.bootBangwiCloud(init);
 </script></body></html>
