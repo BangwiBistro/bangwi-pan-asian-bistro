@@ -596,7 +596,7 @@ async function syncBangwiQrTables(){
  let rows=current||[];
  for(const name of tableNames){
   let found=rows.find(x=>x.table_name===name);
-  if(!found){const {data,error:insertError}=await bangwiSupabase.from("pos_dining_tables").insert({restaurant_id:BANGWI_CLOUD_CONFIG.RESTAURANT_ID,table_name:name,active:true}).select("id,table_name,qr_token,active").single();if(insertError)throw insertError;rows.push(insert);}
+  if(!found){const {data,error:insertError}=await bangwiSupabase.from("pos_dining_tables").insert({restaurant_id:BANGWI_CLOUD_CONFIG.RESTAURANT_ID,table_name:name,active:true}).select("id,table_name,qr_token,active").single();if(insertError)throw insertError;rows.push(data);}
   else if(!found.active){const {data,error:updateError}=await bangwiSupabase.from("pos_dining_tables").update({active:true}).eq("id",found.id).select("id,table_name,qr_token,active").single();if(updateError)throw updateError;Object.assign(found,data);}
  }
  const unused=rows.filter(x=>x.active&&!tableNames.includes(x.table_name));
