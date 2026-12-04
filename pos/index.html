@@ -622,6 +622,7 @@ async function syncBangwiQrMenu(){
 }
 function queueBangwiQrMenuSync(){if(!bangwiCloudReady)return;clearTimeout(bangwiQrMenuSyncTimer);bangwiQrMenuSyncTimer=setTimeout(syncBangwiQrMenu,900);}
 let bangwiQrTables=[];
+let bangwiQrSyncStarted=false;
 async function syncBangwiQrTables(){
  if(!bangwiSupabase||!bangwiCloudReady)return;
  const {data:current,error}=await bangwiSupabase.from("pos_dining_tables").select("id,table_name,qr_token,active").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID);
@@ -636,7 +637,7 @@ async function syncBangwiQrTables(){
  if(unused.length){const {error:updateError}=await bangwiSupabase.from("pos_dining_tables").update({active:false}).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).in("id",unused.map(x=>x.id));if(updateError)throw updateError;}
  bangwiQrTables=rows.filter(x=>x.active&&tableNames.includes(x.table_name));
 }
-function saveQrTableNames(){localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));let select=$("tableSelect");if(select){let current=select.value;select.innerHTML='<option value="">Choose table</option>'+tableNames.map(n=>'<option value="'+escapeAttr(n)+'">'+escapeAttr(n)+'</option>').join("");if(tableNames.includes(current))select.value=current;}$("tableCount").value=tableNames.length;renderQrTableNames();syncBangwiQrTables().then(()=>makeQrs()).catch(e=>console.error("Table sync:",e));}
+function saveQrTableNames(){localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));let select=$("tableSelect");if(select){let current=select.value;select.innerHTML='<option value="">Choose table</option>'+tableNames.map(n=>'<option value="'+escapeAttr(n)+'">'+escapeAttr(n)+'</option>').join("");if(tableNames.includes(current))select.value=current;}$("tableCount").value=tableNames.length;renderQrTableNames();if(bangwiQrSyncStarted)syncBangwiQrTables().then(()=>makeQrs()).catch(e=>console.error("Table sync:",e));}
 function renderQrTableNames(){let host=$("qrTableNames");if(!host)return;host.innerHTML=tableNames.map((name,i)=>'<div class="row" style="margin:7px 0"><input aria-label="Table name '+(i+1)+'" value="'+escapeAttr(name)+'" onchange="renameQrTable('+i+',this.value)" style="flex:1;min-width:180px"><button onclick="removeQrTable('+i+')">Remove</button></div>').join("")||'<p class="muted">No tables added yet.</p>';}
 function addQrTable(){let name=$("newQrTableName").value.trim();if(!name)return alert("Enter a table name.");if(tableNames.some(x=>x.toLowerCase()===name.toLowerCase()))return alert("That table name already exists.");tableNames.push(name);$("newQrTableName").value="";saveQrTableNames();}
 async function renameQrTable(i,name){name=String(name||"").trim();if(!name)return alert("Table name cannot be empty.");if(tableNames.some((x,j)=>j!==i&&x.toLowerCase()===name.toLowerCase()))return alert("That table name already exists.");let old=tableNames[i];if(bangwiSupabase&&bangwiCloudReady){let {error}=await bangwiSupabase.from("pos_dining_tables").update({table_name:name}).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("table_name",old);if(error)return alert("Could not rename cloud table: "+error.message);}tableNames[i]=name;localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));renderQrTableNames();renderTables();await syncBangwiQrTables();makeQrs();}
@@ -764,6 +765,7 @@ async function printBangwiQrKot(id){
 }
 function startBangwiQrRealtime(){
  if(!bangwiSupabase||!bangwiCloudReady)return;
+ bangwiQrSyncStarted=true;
  if(bangwiQrRealtime)bangwiSupabase.removeChannel(bangwiQrRealtime);
  loadBangwiQrOrders();
  bangwiQrRealtime=bangwiSupabase.channel("bangwi-qr-orders-live")
