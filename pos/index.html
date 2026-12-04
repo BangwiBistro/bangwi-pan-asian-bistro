@@ -473,6 +473,7 @@ window.bootBangwiCloud = async function(appInit) {
   Storage.prototype.setItem = function(key, value) {
     originalSetItem.call(this, key, value);
     if (key && String(key).startsWith("bw3_")) bangwiQueueCloudSave();
+    if (key === "bw3_menu" || key === "bw3_categories") queueBangwiQrMenuSync();
   };
   const originalRemoveItem = Storage.prototype.removeItem;
   Storage.prototype.removeItem = function(key) {
@@ -588,6 +589,38 @@ function sumSales(start,end){let a=orders.filter(o=>{let d=new Date(o.date);retu
 function renderSalesReport(){if(!$("salesReportDate"))return;let period=$("salesPeriod").value,date=$("salesReportDate").value||new Date().toISOString().slice(0,10),b=periodBounds(period,date),duration=b.end-b.start+1,prevStart=new Date(b.start.getTime()-duration),prevEnd=new Date(b.start.getTime()-1),now=sumSales(b.start,b.end),prev=sumSales(prevStart,prevEnd);$("periodSales").textContent=fmt(now.total);$("previousSales").textContent=fmt(prev.total);$("salesDifference").textContent=(now.total-prev.total>=0?"+":"")+fmt(now.total-prev.total);$("periodOrders").textContent=now.count;let points=[];if(period==="daily"){for(let h=0;h<24;h++){let st=new Date(b.start);st.setHours(h);let en=new Date(st);en.setHours(h+1);points.push({label:String(h).padStart(2,"0"),value:sumSales(st,en).total})}}else if(period==="weekly"){for(let i=0;i<7;i++){let st=new Date(b.start);st.setDate(st.getDate()+i);let en=new Date(st);en.setHours(23,59,59,999);points.push({label:st.toLocaleDateString("en-IN",{weekday:"short"}),value:sumSales(st,en).total})}}else{for(let i=0;i<12;i++){let st=new Date(b.start.getFullYear(),b.start.getMonth()+i,1),en=new Date(b.start.getFullYear(),b.start.getMonth()+i+1,0,23,59,59,999);points.push({label:st.toLocaleDateString("en-IN",{month:"short"}),value:sumSales(st,en).total})}}let max=Math.max(1,...points.map(x=>x.value));$("salesChart").innerHTML=points.map(x=>`<div title="${x.label}: ${fmt(x.value)}" style="min-width:24px;flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:${Math.max(2,x.value/max*140)}px;background:linear-gradient(180deg,#d8bd7b,#98743a);border-radius:5px 5px 0 0"></div><small class="muted" style="font-size:9px">${x.label}</small></div>`).join("");$("salesChartLabels").textContent=period==="daily"?"Hourly sales":period==="weekly"?"Daily sales for the selected week":"Monthly sales trend"}
 function setSalesCompare(){renderSalesReport();alert("The selected day, week or month is compared with the immediately previous matching period.")}
 function renderOverview(){let sales=orders.reduce((s,o)=>s+o.calc.total,0),ex=expenses.reduce((s,x)=>s+x.amount,0);$("salesKpi").textContent=fmt(sales);$("ordersKpi").textContent=orders.length;$("expenseKpi").textContent=fmt(ex);$("balanceKpi").textContent=fmt(sales-ex);$("recentOrders").innerHTML=orders.slice(0,6).map(o=>`<div class="lineitem"><span>${o.id} · ${o.table}<br><small class="muted">${new Date(o.date).toLocaleString()}</small></span><b>${fmt(o.calc.total)}</b></div>`).join("")||'<p class="muted">No sales recorded.</p>';renderDeviceCounts();renderPageViewStats();renderSalesReport()}
+let bangwiQrMenuSyncTimer=null,bangwiQrMenuSyncBusy=false;
+async function syncBangwiQrMenu(){
+ if(!bangwiSupabase||!bangwiCloudReady||bangwiQrMenuSyncBusy)return;
+ bangwiQrMenuSyncBusy=true;
+ try{
+  const rid=BANGWI_CLOUD_CONFIG.RESTAURANT_ID;
+  const catRows=categories.map((name,index)=>({restaurant_id:rid,name,sort_order:index,active:true}));
+  if(catRows.length){const {error}=await bangwiSupabase.from("pos_menu_categories").upsert(catRows,{onConflict:"restaurant_id,name"});if(error)throw error;}
+  const {data:cloudCats,error:catError}=await bangwiSupabase.from("pos_menu_categories").select("id,name").eq("restaurant_id",rid);
+  if(catError)throw catError;
+  const catMap=new Map((cloudCats||[]).map(x=>[x.name,x.id]));
+  const {data:cloudItems,error:itemError}=await bangwiSupabase.from("pos_menu_items").select("id,name,sku").eq("restaurant_id",rid);
+  if(itemError)throw itemError;
+  let idMap=JSON.parse(localStorage.getItem("bw3_qr_menu_id_map")||"{}");
+  const currentIds=new Set();
+  for(const item of menu){
+   const categoryId=catMap.get(item.cat)||null;
+   let id=idMap[String(item.id)];
+   if(!id){const match=(cloudItems||[]).find(x=>x.name===item.name&&!currentIds.has(x.id));if(match)id=match.id;}
+   const payload={restaurant_id:rid,category_id:categoryId,name:item.name,price:Number(item.price)||0,tax_rate:0,photo_url:item.photo||null,available:!!item.active&&!item.outOfStock,sort_order:menu.indexOf(item),updated_at:new Date().toISOString()};
+   if(id){const {error}=await bangwiSupabase.from("pos_menu_items").update(payload).eq("id",id).eq("restaurant_id",rid);if(error)throw error;}
+   else{const {data,error}=await bangwiSupabase.from("pos_menu_items").insert(payload).select("id").single();if(error)throw error;id=data.id;}
+   idMap[String(item.id)]=id;currentIds.add(id);
+  }
+  const stale=Object.entries(idMap).filter(([localId,cloudId])=>!menu.some(x=>String(x.id)===localId)).map(([,cloudId])=>cloudId);
+  if(stale.length){const {error}=await bangwiSupabase.from("pos_menu_items").update({available:false}).eq("restaurant_id",rid).in("id",stale);if(error)throw error;}
+  localStorage.setItem("bw3_qr_menu_id_map",JSON.stringify(idMap));
+  bangwiSetCloudStatus("Cloud: connected · QR menu synced","#b9e5c5");
+ }catch(e){console.error("Bang'wi QR menu sync:",e);bangwiSetCloudStatus("Cloud: menu sync error","#ffb5a9");}
+ finally{bangwiQrMenuSyncBusy=false;}
+}
+function queueBangwiQrMenuSync(){if(!bangwiCloudReady)return;clearTimeout(bangwiQrMenuSyncTimer);bangwiQrMenuSyncTimer=setTimeout(syncBangwiQrMenu,900);}
 let bangwiQrTables=[];
 async function syncBangwiQrTables(){
  if(!bangwiSupabase||!bangwiCloudReady)return;
@@ -739,7 +772,7 @@ function startBangwiQrRealtime(){
   .subscribe();
  syncBangwiQrTables().then(makeQrs).catch(e=>console.error("QR table sync:",e));
 }
-function init(){trackBangwiPageView();renderGbpTools();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base=localStorage.getItem("bw3_base");$("baseUrl").value=base||"https://bangwibistro.github.io/bangwi-pan-asian-bistro/";saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();startBangwiQrRealtime();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
+function init(){trackBangwiPageView();renderGbpTools();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base=localStorage.getItem("bw3_base");$("baseUrl").value=base||"https://bangwibistro.github.io/bangwi-pan-asian-bistro/";saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();syncBangwiQrMenu();startBangwiQrRealtime();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
 ["staffAttIn","staffAttOut"].forEach(id=>{let el=$(id);if(el)el.addEventListener("change",updateAttendanceHours);});
 window.bootBangwiCloud(init);
 </script></body></html>
