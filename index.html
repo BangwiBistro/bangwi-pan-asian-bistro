@@ -105,7 +105,7 @@ footer{padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justi
 .guest-moments h2{font:clamp(34px,4vw,50px) Georgia,serif;text-align:center;margin:12px 0 12px;color:#f8edcf}
 .guest-moments .guest-intro{max-width:660px;margin:0 auto 34px;text-align:center;line-height:1.8;color:#e4d8c3}
 .guest-feature{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:34px;align-items:center;max-width:980px;margin:auto;background:#2c2117;border:1px solid #8f7042;padding:16px}
-.guest-feature img{display:block;width:100%;height:auto;max-height:760px;object-fit:contain;background:#17110c}
+.guest-feature img{display:block;width:100%;height:auto;max-height:760px;object-fit:contain;background:#17110c}.guest-image-pending{min-height:300px;display:grid;place-content:center;text-align:center;padding:28px;background:#17110c;color:#f4d58f;font:24px Georgia,serif}.guest-image-pending small{display:block;color:#e7dccb;font:13px Arial;line-height:1.6;margin-top:12px}
 .guest-copy{padding:22px}
 .guest-copy .guest-label{color:#d7b46b;text-transform:uppercase;letter-spacing:2px;font-size:11px;font-weight:700}
 .guest-copy h3{font:clamp(28px,3vw,38px) Georgia,serif;color:#f4d58f;margin:14px 0}
@@ -291,7 +291,7 @@ footer{padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justi
     <h2>Special Guest Moments</h2>
     <p class="guest-intro">We feel honoured when inspiring personalities choose to spend time with us. These are the moments that make the Bang'wi experience truly memorable.</p>
     <article class="guest-feature">
-      <img src="lovlina-bangwi.jpg" alt="Lovlina Borgohain at Bang'wi Pan Asian Bistro" loading="lazy">
+      <img src="lovlina-bangwi.jpg" alt="Lovlina Borgohain at Bang'wi Pan Asian Bistro" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="guest-image-pending" hidden>Lovlina Borgohain at Bang’wi Bistro<br><small>Guest photograph will appear here once the image file is uploaded to the website repository.</small></div>
       <div class="guest-copy">
         <div class="guest-label">A memorable guest moment</div>
         <h3>Lovlina Borgohain</h3>
