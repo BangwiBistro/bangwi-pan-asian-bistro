@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bangwi | Employee Management</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#10100f;--panel:#1b1a17;--panel2:#24221d;--gold:#c9a86a;--cream:#f4eddf;--muted:#aaa08e;--line:#39352d;--red:#d97868;--green:#83b58d}:root{--bg:#080909;--panel:#111313;--panel2:#1b1e20;--gold:#e2b84f;--cream:#f7f2e8;--muted:#b9b3a8;--line:#51452d;--red:#d64d50;--green:#55b979}
 body{background:radial-gradient(ellipse at top,#242019 0,#090a0a 48%);font-family:Inter,system-ui,Arial}
@@ -161,7 +162,7 @@ tr:hover td{background:#ffffff0c}
 <script>
 const SUPABASE_URL='https://rnxisgenoencbqhuspwp.supabase.co';
 const SUPABASE_KEY='sb_publishable_wyeTmgx73cJuFBoHnjmiYQ_r4ShNiNO';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const db=window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY) : null;
 const REST='bangwi-pan-asian-bistro', BUCKET='bangwi-employee-files';
 let employees=[],currentProfile=null,photoPath=null;
 const $=id=>document.getElementById(id), val=id=>$(id).value.trim(), num=id=>Number($(id).value||0);
@@ -176,7 +177,7 @@ function showTab(tab){document.querySelectorAll('.tab').forEach(x=>x.classList.a
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 async function sessionCheck(){const {data:{session}}=await db.auth.getSession();if(session){await enter(session)}}
 async function enter(session){$('login').classList.add('hidden');$('app').classList.remove('hidden');$('userEmail').textContent=session.user.email||'';await loadEmployees();await loadAttendance();await loadPayroll();await loadEvents()}
-$('loginBtn').onclick=async()=>{msg('loginMsg','Signing in...');const {data,error}=await db.auth.signInWithPassword({email:val('email'),password:$('password').value});if(error){msg('loginMsg',error.message);return}await enter(data.session)};
+$('loginBtn').onclick=async()=>{const btn=$('loginBtn');try{if(!db){msg('loginMsg','Login service could not load. Please refresh the page or try another network.');return}const email=val('email'),password=$('password').value;if(!email||!password){msg('loginMsg','Please enter both email and password.');return}btn.disabled=true;btn.textContent='Signing in...';msg('loginMsg','Connecting securely...');const result=await Promise.race([db.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('The login request timed out. Check your internet connection and try again.')),20000))]);const {data,error}=result;if(error){msg('loginMsg','Sign-in failed: '+error.message);return}if(!data?.session){msg('loginMsg','Sign-in did not return a session. Please try again.');return}msg('loginMsg','Login successful. Loading your EMS...');await enter(data.session)}catch(e){msg('loginMsg','Login error: '+(e?.message||'Unexpected error. Please refresh and try again.'))}finally{btn.disabled=false;btn.textContent='Sign in'}};
 $('logout').onclick=async()=>{await db.auth.signOut();location.reload()};
 db.auth.onAuthStateChange((_event,session)=>{if(!session){$('app').classList.add('hidden');$('login').classList.remove('hidden')}});
 async function loadEmployees(){const {data,error}=await db.from('pos_employees').select('*').eq('restaurant_id',REST).order('created_at',{ascending:false});if(error){alert('Could not load employees: '+error.message);return}employees=data||[];await renderEmployees();fillEmployeeSelects();$('totalEmployees').textContent=employees.length;$('activeEmployees').textContent=employees.filter(e=>e.active&&e.employment_status!=='Resigned'&&e.employment_status!=='Terminated').length;$('departments').textContent=new Set(employees.map(e=>e.department).filter(Boolean)).size;$('monthlyPayroll').textContent=money(employees.filter(e=>e.active).reduce((s,e)=>s+Number(e.basic_salary||0)+Number(e.hra||0)+Number(e.allowance||0),0));$('recentList').innerHTML=employeeTable(employees.slice(0,5),false)}
@@ -288,5 +289,5 @@ $('newEvent').onclick=()=>{clearEventForm();$('eventFormPanel').scrollIntoView({
 $('saveEvent').onclick=async()=>{const title=val('eventTitle'),date=val('eventDate');if(!title||!date){msg('eventMsg','Enter an event title and date.');return}const id=val('eventId'),row={restaurant_id:REST,title,event_type:val('eventType'),event_date:date,event_time:val('eventTime')||null,description:val('eventDescription')||null,updated_at:new Date().toISOString()};const q=id?db.from('bangwi_hr_events').update(row).eq('id',id).eq('restaurant_id',REST):db.from('bangwi_hr_events').insert(row);const {error}=await q;if(error){msg('eventMsg','Save failed: '+error.message);return}clearEventForm();msg('eventMsg','Event saved.');await loadEvents()};
 $('prevMonth').onclick=()=>{calendarCursor.setMonth(calendarCursor.getMonth()-1);renderCalendar()};$('nextMonth').onclick=()=>{calendarCursor.setMonth(calendarCursor.getMonth()+1);renderCalendar()};
 $('enableEventNotifications').onclick=async()=>{if(!('Notification'in window)){alert('This browser does not support notifications.');return}const p=await Notification.requestPermission();alert(p==='granted'?'Browser alerts enabled. Keep the HR app/browser available for reminders.':'Notification permission was not granted.')};
-sessionCheck();
+if(db)sessionCheck();else msg('loginMsg','Login service could not load. Please refresh the page or try another network.');
 </script></body></html>
