@@ -733,8 +733,8 @@ const removedMenuCategories=["Starters","Main Course","Rice","Noodles","Ramen","
 const removedMenuCategorySet=new Set(removedMenuCategories.map(x=>x.toLowerCase()));
 // Keep every existing dish: move dishes from removed categories into the neutral "Other" category.
 menu.forEach(item=>{if(removedMenuCategorySet.has(String(item.cat||"").trim().toLowerCase()))item.cat="Other";});
-const suggestedCategories=["Sushi & Kimbap","Mocktails","Desserts","North-East Specials","Other"];
-const savedMenuCategories=(JSON.parse(localStorage.getItem("bw3_categories")||"null")||[]).filter(c=>!removedMenuCategorySet.has(String(c).trim().toLowerCase()));
+const suggestedCategories=["Sushi & Kimbap","Mocktails","Desserts","North-East Specials"];
+const savedMenuCategories=(JSON.parse(localStorage.getItem("bw3_categories")||"null")||[]).filter(c=>!removedMenuCategorySet.has(String(c).trim().toLowerCase())&&(String(c).trim().toLowerCase()!=="other"||menu.some(x=>String(x.cat||"").trim().toLowerCase()==="other")));
 let categories=[...new Set([...suggestedCategories,...savedMenuCategories,...menu.map(x=>x.cat)])];
 let newPhotoData="";
 let posCategory="All categories";
