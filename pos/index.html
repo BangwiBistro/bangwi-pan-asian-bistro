@@ -190,6 +190,15 @@ a.button-link{display:inline-block;padding:9px 12px;border:1px solid var(--line)
 #customerMenuScreen{display:none;min-height:100vh;background:#f7f3eb;color:#211e19;padding:24px 16px 48px;font-family:Arial,sans-serif}
 .customer-menu-mode #customerMenuScreen{display:block}
 .customer-menu-wrap{max-width:1050px;margin:0 auto}
+.customer-qr-slider{position:relative;width:100%;height:clamp(190px,32vw,360px);margin:0 auto 20px;border-radius:16px;overflow:hidden;background:#251f18;box-shadow:0 8px 24px #241b101c}
+.customer-qr-slides{position:absolute;inset:0}.customer-qr-slide{position:absolute;inset:0;opacity:0;transition:opacity .8s ease;pointer-events:none}.customer-qr-slide.active{opacity:1;pointer-events:auto}
+.customer-qr-slide img{width:100%;height:100%;object-fit:cover;display:block}.customer-qr-slide:after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#0008)}
+.customer-qr-slide-caption{position:absolute;z-index:2;left:22px;bottom:28px;color:white;font:600 18px Georgia,serif;text-shadow:0 2px 5px #000}
+.customer-qr-slide-empty{height:100%;display:grid;place-items:center;color:#f3dfb6;font:600 22px Georgia,serif;text-align:center;padding:20px}
+.customer-qr-arrow{position:absolute;z-index:4;top:50%;transform:translateY(-50%);border:1px solid #ffffff99;background:#17130f88;color:white;width:38px;height:38px;border-radius:50%;font-size:25px;cursor:pointer}
+.customer-qr-arrow.prev{left:12px}.customer-qr-arrow.next{right:12px}.customer-qr-dots{position:absolute;z-index:4;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:7px}
+.customer-qr-dot{width:8px;height:8px;border:0;border-radius:50%;padding:0;background:#ffffff88;cursor:pointer}.customer-qr-dot.active{width:22px;border-radius:8px;background:#f0d49a}
+.qr-slide-admin-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;min-width:145px;max-width:220px}.qr-slide-admin-card img{width:100%;height:100px;object-fit:cover;border-radius:7px}
 .customer-menu-brand{text-align:center;border-bottom:1px solid #d9c9a5;padding:8px 0 20px;margin-bottom:22px}
 .customer-menu-brand h1{font:700 30px Georgia,serif;letter-spacing:1px;margin:0;color:#241f18}
 .customer-menu-brand p{margin:7px 0 0;color:#746b5e;font-size:13px}
@@ -321,7 +330,8 @@ aside>div:last-child{color:#827764!important}
 <body>
 <div id="customerMenuScreen"><div class="customer-menu-wrap">
  <div class="customer-menu-brand"><h1>BANG'WI</h1><p>PAN ASIAN BISTRO · GUWAHATI</p><div id="customerMenuTable" class="customer-menu-table">Loading table…</div></div>
- <div class="customer-menu-toolbar"><input id="customerMenuSearch" type="search" placeholder="Search dishes…" oninput="renderBangwiCustomerMenu()"><span id="customerMenuCount" class="customer-menu-count"></span></div>
+ <section id="customerQrSlider" class="customer-qr-slider" aria-label="Bangwi food and restaurant highlights"><div class="customer-qr-slide-empty">Discover Bang'wi Pan Asian Bistro</div><button type="button" class="customer-qr-arrow prev" onclick="changeBangwiQrSlide(-1)" aria-label="Previous picture">‹</button><button type="button" class="customer-qr-arrow next" onclick="changeBangwiQrSlide(1)" aria-label="Next picture">›</button><div id="customerQrSlideDots" class="customer-qr-dots"></div></section>
+ <div class="customer-menu-toolbar"><input id="customerMenuSearch" type="search" placeholder="Search dishes…" oninput="renderBangwiCustomerMenu()"></div>
  <div id="customerMenuState" class="customer-menu-state">Loading our menu…</div>
  <div id="customerMenuCategories" class="customer-menu-cats"></div>
  <div id="customerMenuItems" class="customer-menu-grid"></div>
@@ -451,6 +461,11 @@ aside>div:last-child{color:#827764!important}
  <div class="panel"><h2>Add new food item</h2><div class="row"><input id="newName" placeholder="Dish name"><select id="newCat"></select><input id="newPrice" type="number" placeholder="Price ₹" style="width:110px"><input id="newDescription" placeholder="Food description" style="flex:1;min-width:180px"><label class="btn soft">Choose food photo <input id="newPhoto" type="file" accept="image/*" style="display:none" onchange="previewNewPhoto(this)"></label><button class="gold" onclick="addItem()">Add item</button></div><div id="newPhotoPreview" class="muted" style="margin-top:8px">No photo selected</div></div>
  <div class="panel"><h2>Manage menu categories</h2><div class="row"><input id="categoryName" placeholder="New category name"><button class="gold" onclick="addCategory()">Add category</button></div><div id="categoryChips" class="row" style="margin-top:10px"></div><p class="muted">Categories are used to organise the cashier and customer menu.</p></div>
  <div class="panel"><div class="row" style="justify-content:space-between"><h2>Category</h2><select id="menuCategoryFilter" onchange="setMenuCategory(this.value)"></select></div><div id="menuCategoryNav" class="category-nav" style="margin:12px 0"></div><div id="menuTable" style="overflow:auto;margin-top:12px"></div></div>
+ <div class="panel" style="margin-top:14px" id="qrSlideAdminPanel">
+  <h2>Customer QR Menu – Image Slider</h2><p class="muted">Upload at least 5 food or restaurant pictures. They rotate automatically on the customer QR menu.</p>
+  <div class="row" style="align-items:center"><label class="btn soft">Choose multiple pictures<input id="qrSlideFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="uploadBangwiQrSlides(this)"></label><span id="qrSlideUploadStatus" class="muted">JPG, PNG or WebP · Up to 5 MB each</span></div>
+  <div id="qrSlideAdminList" class="tablegrid" style="margin-top:14px"></div>
+ </div>
  <div class="panel" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><div><h2>Table Menu QR Codes</h2><p class="muted">Generate a separate live menu QR code for every active dining table.</p></div><div class="row"><button class="gold" onclick="generateMenuTableQrs()">Generate / Refresh QR codes</button><button onclick="window.print()">Print QR sheets</button></div></div><div id="menuQrGrid" class="tablegrid" style="margin-top:12px"></div></div></section>
  <section id="page-inventory" class="hide"><div class="pagehead"><div><h1>Inventory & food costing</h1><div class="muted">Ingredient-wise stock register, movement, physical count and reorder monitoring</div></div></div><div class="panel"><h2>Add ingredient record</h2><div class="layout"><input id="stockName" placeholder="Ingredient name"><select id="stockCategory"><option value="Vegetables">Vegetables</option><option value="Meat & Seafood">Meat & Seafood</option><option value="Dairy">Dairy</option><option value="Dry Goods">Dry Goods</option><option value="Sauces & Condiments">Sauces & Condiments</option><option value="Beverages">Beverages</option><option value="Packaging">Packaging</option><option value="Other">Other</option></select><input id="stockUnit" placeholder="Unit (kg, g, litre, pcs)"><input id="stockOpening" type="number" min="0" step="0.001" placeholder="Opening qty"><input id="stockRate" type="number" min="0" step="0.01" placeholder="Opening rate ₹"><input id="stockPurchased" type="number" min="0" step="0.001" placeholder="Purchased qty" value="0"><input id="stockUsed" type="number" min="0" step="0.001" placeholder="Used qty" value="0"><input id="stockWastage" type="number" min="0" step="0.001" placeholder="Wastage qty" value="0"><input id="stockPhysical" type="number" min="0" step="0.001" placeholder="Physical count (optional)"><input id="stockReorder" type="number" min="0" step="0.001" placeholder="Reorder level" value="0"></div><button class="gold" style="margin-top:10px" onclick="addStock()">Save ingredient record</button><div class="notice">Closing quantity = Opening + Purchased − Used − Wastage. Difference = Physical count − Calculated closing quantity. Enter purchases at the weighted average rate when recording purchase value.</div></div><div class="panel" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2>Ingredient stock records</h2><button onclick="exportStockCsv()">Export CSV</button></div><div id="stockTable" style="margin-top:12px;overflow-x:auto"></div></div></section>
  <section id="page-accounts" class="hide">
@@ -1036,6 +1051,51 @@ function sumSales(start,end){let a=orders.filter(o=>{let d=new Date(o.date);retu
 function renderSalesReport(){if(!$("salesReportDate"))return;let period=$("salesPeriod").value,date=$("salesReportDate").value||new Date().toISOString().slice(0,10),b=periodBounds(period,date),duration=b.end-b.start+1,prevStart=new Date(b.start.getTime()-duration),prevEnd=new Date(b.start.getTime()-1),now=sumSales(b.start,b.end),prev=sumSales(prevStart,prevEnd);$("periodSales").textContent=fmt(now.total);$("previousSales").textContent=fmt(prev.total);$("salesDifference").textContent=(now.total-prev.total>=0?"+":"")+fmt(now.total-prev.total);$("periodOrders").textContent=now.count;let points=[];if(period==="daily"){for(let h=0;h<24;h++){let st=new Date(b.start);st.setHours(h);let en=new Date(st);en.setHours(h+1);points.push({label:String(h).padStart(2,"0"),value:sumSales(st,en).total})}}else if(period==="weekly"){for(let i=0;i<7;i++){let st=new Date(b.start);st.setDate(st.getDate()+i);let en=new Date(st);en.setHours(23,59,59,999);points.push({label:st.toLocaleDateString("en-IN",{weekday:"short"}),value:sumSales(st,en).total})}}else{for(let i=0;i<12;i++){let st=new Date(b.start.getFullYear(),b.start.getMonth()+i,1),en=new Date(b.start.getFullYear(),b.start.getMonth()+i+1,0,23,59,59,999);points.push({label:st.toLocaleDateString("en-IN",{month:"short"}),value:sumSales(st,en).total})}}let max=Math.max(1,...points.map(x=>x.value));$("salesChart").innerHTML=points.map(x=>`<div title="${x.label}: ${fmt(x.value)}" style="min-width:24px;flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px"><div style="width:70%;height:${Math.max(2,x.value/max*140)}px;background:linear-gradient(180deg,#d8bd7b,#98743a);border-radius:5px 5px 0 0"></div><small class="muted" style="font-size:9px">${x.label}</small></div>`).join("");$("salesChartLabels").textContent=period==="daily"?"Hourly sales":period==="weekly"?"Daily sales for the selected week":"Monthly sales trend"}
 function setSalesCompare(){renderSalesReport();alert("The selected day, week or month is compared with the immediately previous matching period.")}
 function renderOverview(){let sales=orders.reduce((s,o)=>s+o.calc.total,0),ex=expenses.reduce((s,x)=>s+x.amount,0);$("salesKpi").textContent=fmt(sales);$("ordersKpi").textContent=orders.length;$("expenseKpi").textContent=fmt(ex);$("balanceKpi").textContent=fmt(sales-ex);$("recentOrders").innerHTML=orders.slice(0,6).map(o=>`<div class="lineitem"><span>${o.id} · ${o.table}<br><small class="muted">${new Date(o.date).toLocaleString()}</small></span><b>${fmt(o.calc.total)}</b></div>`).join("")||'<p class="muted">No sales recorded.</p>';renderDeviceCounts();renderPageViewStats();renderSalesReport()}
+let bangwiQrSlides=[],bangwiQrSlideIndex=0,bangwiQrSlideTimer=null;
+function renderBangwiQrSlideAdmin(){
+ const host=$("qrSlideAdminList");if(!host)return;
+ host.innerHTML=bangwiQrSlides.length?bangwiQrSlides.map((x,i)=>'<div class="qr-slide-admin-card"><img src="'+escapeAttr(x.image_url)+'" alt="QR menu slide '+(i+1)+'"><div style="font-weight:700;margin:7px 0">'+(i+1)+'. '+escapeAttr(x.caption||"Slide "+(i+1))+'</div><div class="row"><button type="button" onclick="moveBangwiQrSlide(\''+x.id+'\',-1)" '+(i===0?'disabled':'')+'>←</button><button type="button" onclick="moveBangwiQrSlide(\''+x.id+'\',1)" '+(i===bangwiQrSlides.length-1?'disabled':'')+'>→</button><button type="button" style="color:#a33" onclick="deleteBangwiQrSlide(\''+x.id+'\')">Delete</button></div></div>').join(""):'<p class="muted">No pictures uploaded yet. Add 5 or more images to create the rotating banner.</p>';
+}
+function renderBangwiQrSlider(){
+ const host=$("customerQrSlider");if(!host)return;
+ const slides=bangwiQrSlides.filter(x=>x.active!==false),dots=$("customerQrSlideDots");
+ if(!slides.length){host.querySelectorAll(".customer-qr-slides").forEach(x=>x.remove());dots.innerHTML="";return;}
+ bangwiQrSlideIndex=((bangwiQrSlideIndex%slides.length)+slides.length)%slides.length;
+ let box=host.querySelector(".customer-qr-slides");if(!box){box=document.createElement("div");box.className="customer-qr-slides";host.prepend(box);}
+ box.innerHTML=slides.map((x,i)=>'<div class="customer-qr-slide '+(i===bangwiQrSlideIndex?'active':'')+'"><img src="'+escapeAttr(x.image_url)+'" alt="'+escapeAttr(x.caption||"Bangwi Pan Asian Bistro")+'" loading="'+(i===0?'eager':'lazy')+'">'+(x.caption?'<div class="customer-qr-slide-caption">'+escapeAttr(x.caption)+'</div>':'')+'</div>').join("");
+ dots.innerHTML=slides.map((x,i)=>'<button type="button" class="customer-qr-dot '+(i===bangwiQrSlideIndex?'active':'')+'" aria-label="Show picture '+(i+1)+'" onclick="showBangwiQrSlide('+i+')"></button>').join("");
+ if(bangwiQrSlideTimer)clearInterval(bangwiQrSlideTimer);if(slides.length>1)bangwiQrSlideTimer=setInterval(()=>showBangwiQrSlide(bangwiQrSlideIndex+1),4500);
+}
+function showBangwiQrSlide(index){bangwiQrSlideIndex=index;renderBangwiQrSlider();}
+function changeBangwiQrSlide(delta){showBangwiQrSlide(bangwiQrSlideIndex+delta);}
+async function loadBangwiQrSlides(){
+ if(!bangwiSupabase)return;
+ const {data,error}=await bangwiSupabase.from("bangwi_qr_slides").select("id,image_url,caption,sort_order,active").eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("active",true).order("sort_order");
+ if(error)throw error;bangwiQrSlides=data||[];renderBangwiQrSlider();renderBangwiQrSlideAdmin();
+}
+async function uploadBangwiQrSlides(input){
+ const files=Array.from(input.files||[]);if(!files.length)return;
+ if(!bangwiSupabase||!bangwiCloudReady){alert("Please sign in to the owner POS cloud account before uploading slides.");input.value="";return;}
+ const status=$("qrSlideUploadStatus");status.textContent="Uploading "+files.length+" picture(s)…";
+ try{for(const file of files){
+  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>5*1024*1024)throw new Error(file.name+" must be JPG, PNG or WebP and no larger than 5 MB.");
+  const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path="slides/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+  const {error:uploadError}=await bangwiSupabase.storage.from("bangwi-qr-slides").upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;
+  const {data:pub}=bangwiSupabase.storage.from("bangwi-qr-slides").getPublicUrl(path);
+  const {error:rowError}=await bangwiSupabase.from("bangwi_qr_slides").insert({restaurant_id:BANGWI_CLOUD_CONFIG.RESTAURANT_ID,image_url:pub.publicUrl,caption:"",sort_order:bangwiQrSlides.length,active:true});if(rowError)throw rowError;
+ }await loadBangwiQrSlides();status.textContent=bangwiQrSlides.length+" picture(s) in slider. Add more anytime.";
+ }catch(e){status.textContent="Upload failed: "+(e.message||"Please try again.");}finally{input.value="";}
+}
+async function moveBangwiQrSlide(id,delta){
+ if(!await bangwiVerifyOwnerPassword())return;const i=bangwiQrSlides.findIndex(x=>x.id===id),j=i+delta;if(i<0||j<0||j>=bangwiQrSlides.length)return;
+ [bangwiQrSlides[i],bangwiQrSlides[j]]=[bangwiQrSlides[j],bangwiQrSlides[i]];
+ for(let n=0;n<bangwiQrSlides.length;n++){const {error}=await bangwiSupabase.from("bangwi_qr_slides").update({sort_order:n}).eq("id",bangwiQrSlides[n].id);if(error){alert(error.message);break;}}await loadBangwiQrSlides();
+}
+async function deleteBangwiQrSlide(id){
+ if(!await bangwiVerifyOwnerPassword())return;if(!confirm("Remove this picture from the customer QR menu slider?"))return;
+ const {error}=await bangwiSupabase.from("bangwi_qr_slides").delete().eq("id",id);if(error)return alert(error.message);await loadBangwiQrSlides();
+}
+
 let bangwiQrMenuSyncTimer=null,bangwiQrMenuSyncBusy=false;
 async function syncBangwiQrMenu(){
  if(!bangwiSupabase||!bangwiCloudReady||bangwiQrMenuSyncBusy)return;
@@ -1390,9 +1450,10 @@ async function initBangwiCustomerMenu(){
   if(bangwiCustomerMenuItems.some(item=>(item.category||"Menu")==="Menu")&&!bangwiCustomerMenuCategories.some(cat=>cat.name==="Menu"))bangwiCustomerMenuCategories.push({name:"Menu"});
   state.textContent=bangwiCustomerMenuItems.length?bangwiCustomerMenuItems.length+" dishes available":"Our menu is being updated. Please ask our team.";
   renderBangwiCustomerMenu();renderBangwiCustomerCart();
+  await loadBangwiQrSlides();
  }catch(e){state.textContent=e.message||"Unable to load the menu. Please ask our team.";}
 }
-function init(){trackBangwiPageView();renderGbpTools();renderPosSettings();applyPosSettings();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base="https://bangwibistro.github.io/bangwi-pan-asian-bistro/pos/";$("baseUrl").value=base;saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();syncBangwiQrMenu();startBangwiQrRealtime();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
+function init(){trackBangwiPageView();renderGbpTools();renderPosSettings();applyPosSettings();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base="https://bangwibistro.github.io/bangwi-pan-asian-bistro/pos/";$("baseUrl").value=base;saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();loadBangwiQrSlides().catch(e=>console.warn("QR slides:",e));syncBangwiQrMenu();startBangwiQrRealtime();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
 ["staffAttIn","staffAttOut"].forEach(id=>{let el=$(id);if(el)el.addEventListener("change",updateAttendanceHours);});
 if(BANGWI_CUSTOMER_MENU_MODE){initBangwiCustomerMenu();}else{window.bootBangwiCloud(init);}
 </script></body></html>
