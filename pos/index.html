@@ -390,8 +390,8 @@ aside>div:last-child{color:#827764!important}
 </aside>
 <main>
  <section id="page-pos" class="pos-screen">
-  <div class="pos-bottom-tools"><button type="button" onclick="cart=[];renderCart()">＋<small>New</small></button><button type="button" onclick="$('search').focus()">▦<small>Qty / Search</small></button><button type="button" onclick="if(cart.length){cart.pop();renderCart()}">▤<small>Remove</small></button><button type="button" onclick="$('discount').focus()">％<small>Discount</small></button><button type="button" onclick="$('customer').focus()">▣<small>Notes / Customer</small></button><button type="button" onclick="$('payment').focus()">▦<small>Payment</small></button></div>
-  <div class="pos-topbar"><div class="pos-search"><span>⌕</span><input id="search" placeholder="Search dishes / barcode…" oninput="renderProducts()"><button type="button" onclick="$('search').focus()">Search</button></div><button type="button" class="pos-top-action" onclick="$('orderType').focus()">☰ &nbsp; Order Type</button><button type="button" class="pos-top-action" onclick="$('customer').focus()">♙ &nbsp; Customer Details</button><select id="category" onchange="setPosCategory(this.value)" aria-label="Category filter"></select></div>
+  <div class="pos-bottom-tools"><button type="button" onclick="if(cart.length){cart.pop();renderCart()}">▤<small>Remove</small></button><button type="button" onclick="$('discount').focus()">％<small>Discount</small></button><button type="button" onclick="$('customer').focus()">▣<small>Notes / Customer</small></button><button type="button" onclick="$('payment').focus()">▦<small>Payment</small></button></div>
+  <div class="pos-topbar"><div class="pos-search"><span>⌕</span><input id="search" placeholder="Search dishes / barcode…" oninput="renderProducts()"><button type="button" onclick="$('search').focus()">Search</button></div><select id="category" onchange="setPosCategory(this.value)" aria-label="Category filter"></select></div>
   <div class="pos-workspace">
    <div class="pos-cart panel">
     <div class="pos-cart-head"><span class="pos-bell">●</span><div><b>Current Order</b><small>Order items / Cashier</small></div></div>
@@ -402,7 +402,7 @@ aside>div:last-child{color:#827764!important}
     <div id="cartQtySummary" class="notice">Total items selected: 0</div>
     <div class="pos-totals"><div class="field"><label>Discount %</label><input id="discount" type="number" min="0" max="100" step="0.01" value="0" placeholder="Enter discount %" oninput="renderCart()"></div><div class="field"><label>GST rate %</label><input id="gst" type="number" min="0" step=".01" value="0" oninput="renderCart()"></div><div class="field"><select id="gstMode" onchange="renderCart()"><option value="exclusive">GST added to prices</option><option value="inclusive">GST included in prices</option></select></div><div id="totals"></div></div>
     <div class="pos-payment"><select id="payment"><option>Cash</option><option>UPI</option><option>Card</option><option>Unpaid</option></select></div>
-    <div class="row pos-pay-actions"><button class="gold" onclick="saveOrder('New')">Send KOT</button><button class="primary" onclick="saveOrder('Billed')">Pay / Save Bill</button></div>
+    <div class="row pos-pay-actions"><button class="gold" onclick="saveOrder('New')">Send KOT</button><button onclick="sendBill()">Send Bill</button><button class="primary" onclick="saveOrder('Billed')">Pay / Save Bill</button></div>
    </div>
    <div class="pos-catalog panel">
     <div class="pos-catalog-heading"><b>Menu Items</b><span>Tap a dish to add it to the order</span></div>
@@ -817,6 +817,7 @@ function addToCart(id){let x=menu.find(m=>m.id===id);if(x?.outOfStock)return ale
 function qty(id,d){let x=cart.find(m=>m.id===id);if(x){x.qty+=d;if(x.qty<1)cart=cart.filter(m=>m.id!==id)}renderCart()}
 function calc(){let sub=cart.reduce((s,x)=>s+x.price*x.qty,0),discountPercent=Math.min(100,Math.max(0,Number($("discount").value)||0)),disc=sub*discountPercent/100,base=Math.max(0,sub-disc),rate=Math.max(0,Number($("gst").value)||0),tax=$("gstMode").value==="inclusive"?base-base/(1+rate/100):base*rate/100;return{sub,disc,discountPercent,tax,total:$("gstMode").value==="inclusive"?base:base+tax,rate}}
 function renderCart(){let totalQty=cart.reduce((n,x)=>n+x.qty,0);$("cartQtySummary").textContent="Total items selected: "+totalQty;$("cart").innerHTML=cart.length?cart.map(x=>`<div class="lineitem"><span>${x.name}<br><small class="muted">${fmt(x.price)}</small></span><span class="qty"><button onclick="qty(${x.id},-1)">−</button>${x.qty}<button onclick="qty(${x.id},1)">+</button></span><b>${fmt(x.price*x.qty)}</b></div>`).join(""):'<p class="muted">No items yet.</p>';let c=calc();$("totals").innerHTML=`<div class="total"><span>Subtotal</span><b>${fmt(c.sub)}</b></div><div class="total"><span>Discount (${c.discountPercent}%)</span><b>${fmt(c.disc)}</b></div><div class="total"><span>GST (${c.rate}%)</span><b>${fmt(c.tax)}</b></div><div class="total grand"><span>Total</span><span>${fmt(c.total)}</span></div>`;renderProducts()}
+async function sendBill(){const payment=$("payment").value;$("payment").value="Unpaid";try{await saveOrder("Billed");}finally{$("payment").value=payment;}}
 async function saveOrder(status){
  if(!cart.length)return alert("Add menu items first.");
  const type=$("orderType").value,table=$("tableSelect").value||(type==="Dine-in"?"Table not selected":"—"),method=$("payment").value,amounts=calc();
