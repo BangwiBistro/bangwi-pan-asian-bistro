@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191919"><meta name="application-name" content="Bangwi POS"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Bangwi POS"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/bangwi-pos.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icons/bangwi-pos.svg">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bang'wi POS 4.3 – Business Suite</title>
 <style>
 :root{--bg:#f4f1ea;--paper:#fff;--ink:#191919;--gold:#b89552;--cream:#f3e8cf;--muted:#777;--line:#e6dfd2;--green:#28744e;--red:#a33d32}
@@ -945,45 +945,7 @@ function renderBilling(){
  renderMergeBills();
 }
 
-function printKot(id){let o=orders.find(x=>x.id===id);if(o)reportAudit("KOT printed / reprint",id,"Kitchen ticket print requested");let w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}<div id="bangwiInstallBar" class="bangwi-install-bar" hidden>
-  <div class="bangwi-install-copy"><strong>Install Bangwi POS</strong><span id="bangwiInstallHint">Add the app to this device for a dedicated POS window.</span></div>
-  <button type="button" id="bangwiInstallButton" class="gold">Install app</button>
-  <button type="button" id="bangwiInstallDismiss" aria-label="Dismiss install prompt">×</button>
-</div>
-<style>
-.bangwi-install-bar{position:fixed;z-index:10000;left:14px;right:14px;bottom:14px;max-width:560px;margin:auto;padding:12px 14px;border:1px solid #b89552;border-radius:14px;background:#191919;color:#fff;box-shadow:0 10px 35px #0004;display:flex;align-items:center;gap:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
-.bangwi-install-bar[hidden]{display:none}.bangwi-install-copy{flex:1;min-width:0}.bangwi-install-copy strong,.bangwi-install-copy span{display:block}.bangwi-install-copy span{font-size:11px;color:#d4c7ad;margin-top:3px}.bangwi-install-bar button{white-space:nowrap}.bangwi-install-bar #bangwiInstallDismiss{background:transparent;border:0;color:#fff;font-size:22px;padding:4px 7px}
-@media(max-width:480px){.bangwi-install-bar{left:8px;right:8px;bottom:8px;gap:7px;padding:10px}.bangwi-install-copy span{font-size:10px}.bangwi-install-bar #bangwiInstallButton{font-size:12px;padding:8px}}
-@media(display-mode:standalone){.bangwi-install-bar{display:none!important}}
-</style>
-<script>
-(function(){
-  const bar=document.getElementById("bangwiInstallBar");
-  const btn=document.getElementById("bangwiInstallButton");
-  const hint=document.getElementById("bangwiInstallHint");
-  const dismiss=document.getElementById("bangwiInstallDismiss");
-  if(!bar||!btn)return;
-  let installPrompt=null;
-  const standalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
-  if(standalone)return;
-  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isAndroid=/android/i.test(navigator.userAgent);
-  function show(text){if(text)hint.textContent=text;bar.hidden=false;}
-  window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;btn.textContent="Install app";show("Install on this device for a dedicated POS app window.");});
-  window.addEventListener("appinstalled",()=>{installPrompt=null;bar.hidden=true;});
-  if(isIOS){btn.textContent="How to install";show("In Safari, tap Share, then Add to Home Screen.");}
-  else if(isAndroid){btn.textContent="Install app";show("Use Chrome menu → Install app or Add to Home screen.");}
-  else {btn.textContent="Install app";show("In Chrome or Edge, use the install icon in the address bar or menu.");}
-  btn.addEventListener("click",async()=>{
-    if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;bar.hidden=true;return;}
-    if(isIOS){alert("Open this POS link in Safari, tap Share, then choose Add to Home Screen.");return;}
-    alert("Open the browser menu and choose Install Bangwi POS or Install page as app.");
-  });
-  dismiss.addEventListener("click",()=>bar.hidden=true);
-  if("serviceWorker" in navigator && location.protocol==="https:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(err=>console.warn("Bangwi POS app setup:",err)));}
-})();
-</script>
-</body></html>`);w.document.close();w.focus();w.print()}
+function printKot(id){let o=orders.find(x=>x.id===id);if(o)reportAudit("KOT printed / reprint",id,"Kitchen ticket print requested");let w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}</body></html>`);w.document.close();w.focus();w.print()}
 function getTableOrder(table){return orders.filter(x=>x.table===table&&billIsOpen(x)).sort((a,b)=>new Date(b.date)-new Date(a.date))[0]||null}
 function getTableStatus(table,order){if(order)return "Occupied";return ["Free","Booked","Closed","Occupied"].includes(tableStatuses[table])?tableStatuses[table]:"Free"}
 function startNewTableOrder(){editingOrderId=null;cart=[];$("orderType").value="Dine-in";$("tableSelect").value="";$("customer").value="";$("customerMobile").value="";$("discount").value="0";renderCart();go("pos")}
