@@ -735,7 +735,8 @@ const removedMenuCategorySet=new Set(removedMenuCategories.map(x=>x.toLowerCase(
 menu.forEach(item=>{if(removedMenuCategorySet.has(String(item.cat||"").trim().toLowerCase()))item.cat="Other";});
 const suggestedCategories=["Sushi & Kimbap","Mocktails","Desserts","North-East Specials"];
 const savedMenuCategories=(JSON.parse(localStorage.getItem("bw3_categories")||"null")||[]).filter(c=>!removedMenuCategorySet.has(String(c).trim().toLowerCase())&&(String(c).trim().toLowerCase()!=="other"||menu.some(x=>String(x.cat||"").trim().toLowerCase()==="other")));
-let categories=[...new Set([...suggestedCategories,...savedMenuCategories,...menu.map(x=>x.cat)])];
+// Preserve the owner's saved drag-and-drop order first; append only newly introduced defaults/items.
+let categories=[...new Set([...savedMenuCategories,...suggestedCategories,...menu.map(x=>x.cat)])];
 let newPhotoData="";
 let posCategory="All categories";
 let menuCategory="All";
