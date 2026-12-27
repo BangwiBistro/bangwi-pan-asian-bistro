@@ -1365,6 +1365,7 @@ async function initBangwiCustomerMenu(){
   bangwiCustomerMenuItems=Array.isArray(data.items)?data.items:[];
   state.textContent=bangwiCustomerMenuItems.length?bangwiCustomerMenuItems.length+" dishes available":"Our menu is being updated. Please ask our team.";
   renderBangwiCustomerMenu();renderBangwiCustomerCart();
+ }catch(e){state.textContent=e.message||"Unable to load the menu. Please ask our team.";}
 }
 function init(){trackBangwiPageView();renderGbpTools();renderPosSettings();applyPosSettings();["googleReviewUrl","websiteUrl","instagramUrl","facebookUrl"].forEach((id)=>{let key={googleReviewUrl:"bw3_google_review",websiteUrl:"bw3_website",instagramUrl:"bw3_instagram",facebookUrl:"bw3_facebook"}[id],v=localStorage.getItem(key);if(v)$(id).value=v;});let base="https://bangwibistro.github.io/bangwi-pan-asian-bistro/pos/";$("baseUrl").value=base;saveQrTableNames();makeQrs();let t=tableNames.map(n=>`<option value="${escapeAttr(n)}">${escapeAttr(n)}</option>`).join("");$("tableSelect").innerHTML='<option value="">Choose table</option>'+t;$("tableCount").value=tableNames.length;$("salesReportDate").value=new Date().toISOString().slice(0,10);renderAll();syncBangwiQrMenu();startBangwiQrRealtime();if($("role").value==="cashier"){$("ownerNav").classList.add("hide");$("kitchenNav").classList.add("hide")}}
 ["staffAttIn","staffAttOut"].forEach(id=>{let el=$(id);if(el)el.addEventListener("change",updateAttendanceHours);});
