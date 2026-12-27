@@ -1,0 +1,24 @@
+{
+  "name": "Bang'wi POS",
+  "short_name": "Bang'wi POS",
+  "description": "Private point of sale app for Bang'wi Pan Asian Bistro",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f1ea",
+  "theme_color": "#191919",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "./icons/bangwi-pos.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
