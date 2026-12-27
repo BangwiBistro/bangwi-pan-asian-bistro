@@ -863,6 +863,8 @@ async function bangwiSyncBill(o){
   const {data,error}=await bangwiSupabase.rpc("bangwi_save_pos_bill",{p_order:payload,p_payments:payload.payments});
   if(error)throw error;
   if(data?.id)o.cloud_id=data.id;
+  const {data:kitchenRows}=await bangwiSupabase.from("pos_order_items").select("id,item_name,kitchen_status").eq("order_id",o.cloud_id);
+  if(kitchenRows){const used=new Set();(o.items||[]).forEach(item=>{const match=kitchenRows.find(row=>!used.has(row.id)&&row.item_name===item.name);if(match){used.add(match.id);item.kitchenItemId=match.id;item.kitchenStatus=match.kitchen_status||"new";}});}
   if(data?.order_number)o.cloud_order_number=data.order_number;
   o.paidAmount=Number(data?.paid_amount??billPaid(o));
   o.paymentStatus=o.paidAmount>=billTotal(o)-0.009?"Paid":o.paidAmount>0?"Partial":"Unpaid";
@@ -873,7 +875,7 @@ async function bangwiSyncBill(o){
  }catch(e){console.error("Bang'wi bill sync:",e);bangwiSetCloudStatus("Billing sync error","#ffb5a9");alert("Bill saved on this device but cloud sync failed: "+(e.message||"Unknown error")+". Please retry from Billing Management.");return false}
 }
 function bangwiMapCloudOrder(row){
- const items=(row.pos_order_items||[]).map(x=>({id:menu.find(m=>m.name===x.item_name)?.id??x.menu_item_id??x.id,name:x.item_name,qty:Number(x.quantity),price:Number(x.unit_price),tax_rate:Number(x.tax_rate||0)}));
+ const items=(row.pos_order_items||[]).map(x=>({id:menu.find(m=>m.name===x.item_name)?.id??x.menu_item_id??x.id,kitchenItemId:x.id,kitchenStatus:x.kitchen_status||"new",name:x.item_name,qty:Number(x.quantity),price:Number(x.unit_price),tax_rate:Number(x.tax_rate||0)}));
  const payments=(row.pos_payments||[]).map(p=>({client_payment_id:p.client_payment_id||p.id,amount:Number(p.amount),method:p.method==="upi"?"UPI":p.method==="card"?"Card":p.method==="other"?"Other":"Cash",date:p.created_at,reference:p.reference}));
  const sub=Number(row.subtotal||0),disc=Number(row.discount||0),tax=Number(row.tax||0),total=Number(row.total||0);
  const paid=payments.reduce((n,p)=>n+p.amount,0);
@@ -948,7 +950,22 @@ function renderTables(){
 async function renameTable(i,name){name=name.trim();if(!name)return alert("Table name cannot be blank.");if(tableNames.some((t,j)=>j!==i&&t.toLowerCase()===name.toLowerCase()))return alert("Table names must be unique.");let old=tableNames[i];if(bangwiSupabase&&bangwiCloudReady){let {error}=await bangwiSupabase.from("pos_dining_tables").update({table_name:name}).eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("table_name",old);if(error)return alert("Cloud table rename failed: "+error.message);}tableNames[i]=name;orders.forEach(o=>{if(o.table===old)o.table=name});localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));persist();renderTables();renderOrders();renderKitchen();saveQrTableNames()}
 function setTableCount(){let n=Math.max(1,Math.min(100,Number($("tableCount").value)||15));while(tableNames.length<n)tableNames.push("Table "+(tableNames.length+1));if(tableNames.length>n){let removed=tableNames.slice(n);if(orders.some(o=>removed.includes(o.table)&&o.status!=="Completed"))return alert("Some tables being removed have active orders.");tableNames=tableNames.slice(0,n)}localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));renderTables();saveQrTableNames();}
 function resetTableNames(){if(!confirm("Reset all table names to default names?"))return;tableNames=tableNames.map((_,i)=>"Table "+(i+1));localStorage.setItem("bw3_table_names",JSON.stringify(tableNames));renderTables();saveQrTableNames()}
-function renderKitchen(){$("kitchenList").innerHTML=orders.filter(o=>o.status!=="Completed"&&o.status!=="Billed").map(o=>`<div class="panel"><b>${o.table} · ${o.id}</b><div class="muted">${new Date(o.date).toLocaleTimeString()}</div>${o.items.map(i=>`<p>${i.qty} × ${i.name}</p>`).join("")}<span class="status">${o.status}</span><div class="row" style="margin-top:8px"><button onclick="setStatus('${o.id}','Preparing')">Start</button><button class="gold" onclick="setStatus('${o.id}','Ready')" class="action-ready">Ready</button></div></div>`).join("")||'<p class="muted">No active kitchen tickets.</p>'}
+function kitchenStatusLabel(status){return status==="preparing"?"Preparing":status==="ready"?"Done":"Received";}
+async function setKitchenDishStatus(orderId,itemId,status){
+ const o=orders.find(x=>String(x.cloud_id)===String(orderId)||String(x.id)===String(orderId));
+ const item=o?.items.find(x=>String(x.kitchenItemId)===String(itemId));if(item)item.kitchenStatus=status;
+ if(bangwiSupabase&&bangwiCloudReady){const {error}=await bangwiSupabase.from("pos_order_items").update({kitchen_status:status}).eq("id",itemId).eq("order_id",orderId);if(error){if(item)item.kitchenStatus="new";persist();renderKitchen();return alert("Could not update dish status: "+error.message);}}
+ persist();renderKitchen();if(typeof loadBangwiQrOrders==="function"&&bangwiCloudReady)await loadBangwiQrOrders();
+}
+function renderKitchen(){
+ const host=$("kitchenList");if(!host)return;const active=orders.filter(o=>!["Completed","Billed","Cancelled"].includes(o.status));
+ host.innerHTML=active.map(o=>{
+  const dishes=(o.items||[]).map(item=>{const status=item.kitchenStatus||"new",itemId=item.kitchenItemId;
+   const controls=itemId?'<div class="row"><button class="'+(status==="new"?"gold":"")+'" onclick="setKitchenDishStatus(&quot;'+o.cloud_id+'&quot;,&quot;'+itemId+'&quot;,&quot;new&quot;)">Received</button><button class="'+(status==="preparing"?"gold":"")+'" onclick="setKitchenDishStatus(&quot;'+o.cloud_id+'&quot;,&quot;'+itemId+'&quot;,&quot;preparing&quot;)">Preparing</button><button class="'+(status==="ready"?"gold":"")+'" onclick="setKitchenDishStatus(&quot;'+o.cloud_id+'&quot;,&quot;'+itemId+'&quot;,&quot;ready&quot;)">Done</button></div>':'<span class="muted">Dish controls loading…</span>';
+   return '<div class="kitchen-dish-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0"><div><b>'+Number(item.qty||0)+' × '+escapeAttr(item.name)+'</b><div class="muted">Status: '+kitchenStatusLabel(status)+'</div></div>'+controls+'</div>';
+  }).join("");return '<div class="panel kitchen-ticket"><b>'+escapeAttr(o.table||"—")+' · '+escapeAttr(o.id)+'</b><div class="muted">'+new Date(o.date).toLocaleTimeString()+'</div>'+dishes+'<span class="status">'+escapeAttr(o.status)+'</span></div>';
+ }).join("")||'<p class="muted">No active kitchen tickets.</p>';
+}
 function renderMenu(){
  let filter=$("menuCategoryFilter").value||menuCategory||categories[0]||"";
  if(!categories.includes(filter))filter=categories[0]||"";
@@ -1318,7 +1335,11 @@ async function loadBangwiQrOrders(){
 }
 function qrOrderCard(o,mode){
  const table=o.pos_dining_tables?.table_name||"Table";
- const items=(o.pos_order_items||[]).map(x=>'<div class="lineitem"><span>'+escapeAttr(x.quantity+' × '+x.item_name)+'</span><b>'+fmt(x.line_total)+'</b></div>').join("");
+ const items=(o.pos_order_items||[]).map(x=>{
+  const status=x.kitchen_status||"new",label=kitchenStatusLabel(status);
+  const controls=mode==="kitchen"?'<div class="row"><button class="'+(status==="new"?"gold":"")+'" onclick="setKitchenDishStatus(&quot;'+o.id+'&quot;,&quot;'+x.id+'&quot;,&quot;new&quot;)">Received</button><button class="'+(status==="preparing"?"gold":"")+'" onclick="setKitchenDishStatus(&quot;'+o.id+'&quot;,&quot;'+x.id+'&quot;,&quot;preparing&quot;)">Preparing</button><button class="'+(status==="ready"?"gold":"")+'" onclick="setKitchenDishStatus(&quot;'+o.id+'&quot;,&quot;'+x.id+'&quot;,&quot;ready&quot;)">Done</button></div>':"";
+  return '<div class="kitchen-dish-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0"><div><b>'+escapeAttr(x.quantity+' × '+x.item_name)+'</b><div class="muted">Status: '+label+'</div></div>'+controls+'</div>';
+ }).join("");
  const total=fmt(o.total);
  const stamp=new Date(o.created_at).toLocaleString();
  const accept=mode==="inbox"?'<button class="gold" onclick="acceptBangwiQrOrder(\''+o.id+'\')">Accept & send to kitchen</button><button onclick="declineBangwiQrOrder(\''+o.id+'\')">Decline</button>':"";
