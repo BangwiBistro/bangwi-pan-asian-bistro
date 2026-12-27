@@ -782,12 +782,12 @@ const seed=[["Starters","Classic French Fries",120],["Starters","Peri Peri Fries
 let menu=JSON.parse(localStorage.getItem("bw3_menu")||"null");
 // Restore the built-in Bang'wi starter menu if the cloud snapshot contains a missing or empty menu.
 if(!Array.isArray(menu)||menu.length===0){menu=seed.map((x,i)=>({id:i+1,cat:x[0],name:x[1],price:x[2],active:true,photo:""}));localStorage.setItem("bw3_menu",JSON.stringify(menu));}
-const removedMenuCategories=["Starters","Main Course","Rice","Noodles","Ramen","Beverages"];
+const removedMenuCategories=["Starters","Main Course","Rice","RAMEN","Ramen","Noodles","other","Other","Beverages"];
 const removedMenuCategorySet=new Set(removedMenuCategories.map(x=>x.toLowerCase()));
-// Keep every existing dish: move dishes from removed categories into the neutral "Other" category.
-menu.forEach(item=>{if(removedMenuCategorySet.has(String(item.cat||"").trim().toLowerCase()))item.cat="Other";});
+// Preserve every dish while removing the selected categories: reclassify their dishes as the neutral "Menu" category.
+menu.forEach(item=>{if(removedMenuCategorySet.has(String(item.cat||"").trim().toLowerCase()))item.cat="Menu";});
 const suggestedCategories=["Sushi & Kimbap","Mocktails","Desserts","North-East Specials"];
-const savedMenuCategories=(JSON.parse(localStorage.getItem("bw3_categories")||"null")||[]).filter(c=>!removedMenuCategorySet.has(String(c).trim().toLowerCase())&&(String(c).trim().toLowerCase()!=="other"||menu.some(x=>String(x.cat||"").trim().toLowerCase()==="other")));
+const savedMenuCategories=(JSON.parse(localStorage.getItem("bw3_categories")||"null")||[]).filter(c=>!removedMenuCategorySet.has(String(c).trim().toLowerCase()));
 // Preserve the owner's saved drag-and-drop order first; append only newly introduced defaults/items.
 let categories=[...new Set([...savedMenuCategories,...suggestedCategories,...menu.map(x=>x.cat)])];
 let newPhotoData="";
@@ -1046,7 +1046,12 @@ async function syncBangwiQrMenu(){
   if(catRows.length){const {error}=await bangwiSupabase.from("pos_menu_categories").upsert(catRows,{onConflict:"restaurant_id,name"});if(error)throw error;}
   const {data:cloudCats,error:catError}=await bangwiSupabase.from("pos_menu_categories").select("id,name").eq("restaurant_id",rid);
   if(catError)throw catError;
-  const catMap=new Map((cloudCats||[]).map(x=>[x.name,x.id]));
+  // Deactivate legacy cloud categories case-insensitively so old QR menus cannot keep displaying them.
+  for(const oldCat of (cloudCats||[]).filter(x=>removedMenuCategorySet.has(String(x.name||"").trim().toLowerCase()))){
+   const {error}=await bangwiSupabase.from("pos_menu_categories").update({active:false}).eq("id",oldCat.id).eq("restaurant_id",rid);
+   if(error)throw error;
+  }
+  const catMap=new Map((cloudCats||[]).filter(x=>!removedMenuCategorySet.has(String(x.name||"").trim().toLowerCase())).map(x=>[x.name,x.id]));
   const {data:cloudItems,error:itemError}=await bangwiSupabase.from("pos_menu_items").select("id,name,sku").eq("restaurant_id",rid);
   if(itemError)throw itemError;
   let idMap=JSON.parse(localStorage.getItem("bw3_qr_menu_id_map")||"{}");
@@ -1379,8 +1384,10 @@ async function initBangwiCustomerMenu(){
   const response=await fetch(api,{headers:{apikey:"sb_publishable_wyeTmgx73cJuFBoHnjmiYQ_r4ShNiNO"}});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"Menu could not be loaded.");
   $("customerMenuTable").textContent=data.table?.name||"Your table";
-  bangwiCustomerMenuCategories=Array.isArray(data.categories)?data.categories:[];
-  bangwiCustomerMenuItems=Array.isArray(data.items)?data.items:[];
+  const hiddenNames=new Set(["starters","main course","rice","ramen","noodles","other","beverages"]);
+  bangwiCustomerMenuItems=(Array.isArray(data.items)?data.items:[]).map(item=>hiddenNames.has(String(item.category||"").trim().toLowerCase())?{...item,category:"Menu"}:item);
+  bangwiCustomerMenuCategories=(Array.isArray(data.categories)?data.categories:[]).filter(cat=>!hiddenNames.has(String(cat.name||"").trim().toLowerCase()));
+  if(bangwiCustomerMenuItems.some(item=>(item.category||"Menu")==="Menu")&&!bangwiCustomerMenuCategories.some(cat=>cat.name==="Menu"))bangwiCustomerMenuCategories.push({name:"Menu"});
   state.textContent=bangwiCustomerMenuItems.length?bangwiCustomerMenuItems.length+" dishes available":"Our menu is being updated. Please ask our team.";
   renderBangwiCustomerMenu();renderBangwiCustomerCart();
  }catch(e){state.textContent=e.message||"Unable to load the menu. Please ask our team.";}
