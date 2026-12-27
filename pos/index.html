@@ -116,7 +116,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}
 #page-pos .category-nav{position:absolute;right:10px;top:52px;bottom:12px;width:148px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin:0}
 #page-pos .category-nav button{width:100%;text-align:left;background:#172638;color:#e3ebf5;border:1px solid #30445b;padding:11px 10px;border-radius:9px;font-size:12px}
 #page-pos .category-nav button.selected{background:#30291d;border-color:#d3a33b;color:#ffd779}
-#page-pos .pos-bottom-tools{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}
+#page-pos .pos-bottom-tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 12px;position:relative;z-index:2}#page-pos .pos-bottom-tools button{min-height:48px}
 #page-pos .pos-bottom-tools button{background:#142337;border:1px solid #34475d;color:#f0f4f9;padding:9px;display:flex;flex-direction:column;gap:3px;align-items:center;font-size:18px}
 #page-pos .pos-bottom-tools small{font-size:10px;color:#bdc9d7}
 #page-pos .notice{background:#17283b;color:#b8c9dc}
@@ -390,6 +390,7 @@ aside>div:last-child{color:#827764!important}
 </aside>
 <main>
  <section id="page-pos" class="pos-screen">
+  <div class="pos-bottom-tools"><button type="button" onclick="cart=[];renderCart()">＋<small>New</small></button><button type="button" onclick="$('search').focus()">▦<small>Qty / Search</small></button><button type="button" onclick="if(cart.length){cart.pop();renderCart()}">▤<small>Remove</small></button><button type="button" onclick="$('discount').focus()">％<small>Discount</small></button><button type="button" onclick="$('customer').focus()">▣<small>Notes / Customer</small></button><button type="button" onclick="$('payment').focus()">▦<small>Payment</small></button></div>
   <div class="pos-topbar"><div class="pos-search"><span>⌕</span><input id="search" placeholder="Search dishes / barcode…" oninput="renderProducts()"><button type="button" onclick="$('search').focus()">Search</button></div><button type="button" class="pos-top-action" onclick="$('orderType').focus()">☰ &nbsp; Order Type</button><button type="button" class="pos-top-action" onclick="$('customer').focus()">♙ &nbsp; Customer Details</button><select id="category" onchange="setPosCategory(this.value)" aria-label="Category filter"></select></div>
   <div class="pos-workspace">
    <div class="pos-cart panel">
@@ -409,7 +410,7 @@ aside>div:last-child{color:#827764!important}
     <div id="posCategoryNav" class="category-nav"></div>
    </div>
   </div>
-  <div class="pos-bottom-tools"><button type="button" onclick="cart=[];renderCart()">＋<small>New</small></button><button type="button" onclick="$('search').focus()">▦<small>Qty / Search</small></button><button type="button" onclick="if(cart.length){cart.pop();renderCart()}">▤<small>Remove</small></button><button type="button" onclick="$('discount').focus()">％<small>Discount</small></button><button type="button" onclick="$('customer').focus()">▣<small>Notes / Customer</small></button><button type="button" onclick="$('payment').focus()">▦<small>Payment</small></button></div>
+  
  </section>
  <section id="page-overview" class="hide">
   <div class="pagehead"><div><h1>Owner overview</h1><div class="muted">Business pulse and management controls</div></div><span class="pill">Owner workspace</span></div>
