@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191919"><meta name="application-name" content="Bangwi POS Test"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/bangwi-pos.svg" type="image/svg+xml">
 <title>Bang'wi POS 4.3 – Business Suite</title>
 <style>
 :root{--bg:#f4f1ea;--paper:#fff;--ink:#191919;--gold:#b89552;--cream:#f3e8cf;--muted:#777;--line:#e6dfd2;--green:#28744e;--red:#a33d32}
@@ -945,7 +945,24 @@ function renderBilling(){
  renderMergeBills();
 }
 
-function printKot(id){let o=orders.find(x=>x.id===id);if(o)reportAudit("KOT printed / reprint",id,"Kitchen ticket print requested");let w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}</body></html>`);w.document.close();w.focus();w.print()}
+function printKot(id){let o=orders.find(x=>x.id===id);if(o)reportAudit("KOT printed / reprint",id,"Kitchen ticket print requested");let w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}
+<div id="bangwiTestInstallPrompt" style="position:fixed;z-index:10001;bottom:12px;left:12px;right:12px;max-width:520px;margin:auto;background:#191919;color:#fff;border:1px solid #b89552;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 28px #0005"><div style="flex:1"><b>Bangwi POS Test App</b><div style="font-size:11px;color:#dfd0ad;margin-top:3px" id="bangwiTestInstallText">Install this test version on your device.</div></div><button id="bangwiTestInstallButton" type="button" style="background:#b89552;border:0;border-radius:8px;padding:9px;font-weight:bold">Install</button><button id="bangwiTestInstallClose" type="button" aria-label="Close" style="background:transparent;color:white;border:0;font-size:20px">×</button></div>
+<script>
+(function(){
+ const box=document.getElementById("bangwiTestInstallPrompt"),btn=document.getElementById("bangwiTestInstallButton"),msg=document.getElementById("bangwiTestInstallText");
+ let promptEvent=null;
+ const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+ if(standalone)box.remove();
+ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();promptEvent=e;});
+ btn.addEventListener("click",async()=>{
+   if(promptEvent){promptEvent.prompt();await promptEvent.userChoice;promptEvent=null;box.remove();return;}
+   msg.textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?"In Safari, tap Share → Add to Home Screen.":"Open the browser menu and choose Install app or Add to Home Screen.";
+ });
+ document.getElementById("bangwiTestInstallClose").addEventListener("click",()=>box.remove());
+ if("serviceWorker" in navigator && location.protocol==="https:") addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(console.error));
+})();
+</script>
+</body></html>`);w.document.close();w.focus();w.print()}
 function getTableOrder(table){return orders.filter(x=>x.table===table&&billIsOpen(x)).sort((a,b)=>new Date(b.date)-new Date(a.date))[0]||null}
 function getTableStatus(table,order){if(order)return "Occupied";return ["Free","Booked","Closed","Occupied"].includes(tableStatuses[table])?tableStatuses[table]:"Free"}
 function startNewTableOrder(){editingOrderId=null;cart=[];$("orderType").value="Dine-in";$("tableSelect").value="";$("customer").value="";$("customerMobile").value="";$("discount").value="0";renderCart();go("pos")}
