@@ -1,0 +1,20 @@
+{
+  "name": "Bang'wi POS Lite",
+  "short_name": "Bangwi POS",
+  "description": "Cashier and kitchen app for Bang'wi Pan Asian Bistro",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f1ea",
+  "theme_color": "#191919",
+  "icons": [
+    {
+      "src": "./icons/bangwi-pos.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
