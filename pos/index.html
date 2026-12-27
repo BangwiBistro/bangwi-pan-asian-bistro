@@ -1454,7 +1454,7 @@ async function initBangwiCustomerMenu(){
   bangwiCustomerMenuItems=(Array.isArray(data.items)?data.items:[]).map(item=>hiddenNames.has(String(item.category||"").trim().toLowerCase())?{...item,category:"Menu"}:item);
   bangwiCustomerMenuCategories=(Array.isArray(data.categories)?data.categories:[]).filter(cat=>!hiddenNames.has(String(cat.name||"").trim().toLowerCase()));
   if(bangwiCustomerMenuItems.some(item=>(item.category||"Menu")==="Menu")&&!bangwiCustomerMenuCategories.some(cat=>cat.name==="Menu"))bangwiCustomerMenuCategories.push({name:"Menu"});
-  state.textContent=bangwiCustomerMenuItems.length?bangwiCustomerMenuItems.length+" dishes available":"Our menu is being updated. Please ask our team.";
+  state.textContent="";state.style.display="none";
   renderBangwiCustomerMenu();renderBangwiCustomerCart();
   await loadBangwiQrSlides();
  }catch(e){state.textContent=e.message||"Unable to load the menu. Please ask our team.";}
