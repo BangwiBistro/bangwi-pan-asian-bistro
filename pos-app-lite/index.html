@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#191919"><meta name="application-name" content="Bangwi POS Lite"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/bangwi-pos.svg" type="image/svg+xml">
 <title>Bang'wi POS 4.3 – Business Suite</title>
 <style>
 :root{--bg:#f4f1ea;--paper:#fff;--ink:#191919;--gold:#b89552;--cream:#f3e8cf;--muted:#777;--line:#e6dfd2;--green:#28744e;--red:#a33d32}
@@ -950,7 +950,15 @@ function renderBilling(){
  renderMergeBills();
 }
 
-function printKot(id){let o=orders.find(x=>x.id===id);if(o)reportAudit("KOT printed / reprint",id,"Kitchen ticket print requested");let w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}</body></html>`);w.document.close();w.focus();w.print()}
+function printKot(id){let o=orders.find(x=>x.id===id);if(o)reportAudit("KOT printed / reprint",id,"Kitchen ticket print requested");let w=window.open("","_blank","width=360,height=600");if(!w)return alert("Allow pop-ups to print KOT.");w.document.write(`<html><body style="font:12px monospace;width:58mm"><h3 style="text-align:center">BANG'WI · KITCHEN TICKET</h3>Order ${o.id}<br>${o.table}<br>${new Date(o.date).toLocaleString()}<hr>${o.items.map(i=>`<p><b>${i.qty} × ${i.name}</b></p>`).join("")}
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(error => console.warn("POS app registration:", error));
+  });
+}
+</script>
+</body></html>`);w.document.close();w.focus();w.print()}
 function getTableOrder(table){return orders.filter(x=>x.table===table&&billIsOpen(x)).sort((a,b)=>new Date(b.date)-new Date(a.date))[0]||null}
 function getTableStatus(table,order){if(order)return "Occupied";return ["Free","Booked","Closed","Occupied"].includes(tableStatuses[table])?tableStatuses[table]:"Free"}
 function startNewTableOrder(){editingOrderId=null;cart=[];$("orderType").value="Dine-in";$("tableSelect").value="";$("customer").value="";$("customerMobile").value="";$("discount").value="0";renderCart();go("pos")}
