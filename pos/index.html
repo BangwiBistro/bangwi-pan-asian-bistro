@@ -1328,8 +1328,8 @@ function bangwiCartChange(id,delta){const key=String(id),line=bangwiCustomerCart
 function bangwiCartAdd(id){const item=bangwiCustomerMenuItems.find(x=>String(x.id)===String(id));if(!item)return;const key=String(id);if(!bangwiCustomerCart[key])bangwiCustomerCart[key]={item,quantity:0};if(bangwiCustomerCart[key].quantity>=20)return alert("Maximum quantity per dish is 20.");bangwiCustomerCart[key].quantity++;renderBangwiCustomerMenu();renderBangwiCustomerCart();}
 function renderBangwiCustomerMenu(){
  const search=($("customerMenuSearch")?.value||"").trim().toLowerCase();
- const cats=["All",...bangwiCustomerMenuCategories.map(x=>x.name).filter((x,i,a)=>a.indexOf(x)===i)];
- if(!cats.includes(bangwiCustomerMenuCategory))bangwiCustomerMenuCategory="All";
+ const cats=bangwiCustomerMenuCategories.map(x=>x.name).filter((x,i,a)=>a.indexOf(x)===i);
+ if(!cats.includes(bangwiCustomerMenuCategory))bangwiCustomerMenuCategory=cats[0]||"";
  $("customerMenuCategories").innerHTML=cats.map((c,i)=>'<button type="button" data-category-index="'+i+'" class="'+(c===bangwiCustomerMenuCategory?"active":"")+'">'+escapeAttr(c)+'</button>').join("");
  $("customerMenuCategories").querySelectorAll("button[data-category-index]").forEach(button=>{
   button.addEventListener("click",()=>{
@@ -1339,11 +1339,11 @@ function renderBangwiCustomerMenu(){
    renderBangwiCustomerMenu();
   });
  });
- const rows=bangwiCustomerMenuItems.filter(x=>(bangwiCustomerMenuCategory==="All"||(x.category||"Menu")===bangwiCustomerMenuCategory)&&(!search||x.name.toLowerCase().includes(search)||(x.category||"").toLowerCase().includes(search)));
+ const rows=bangwiCustomerMenuItems.filter(x=>(x.category||"Menu")===bangwiCustomerMenuCategory&&(!search||x.name.toLowerCase().includes(search)||(x.category||"").toLowerCase().includes(search)));
  $("customerMenuCount").textContent=rows.length+" dishes";
  const grouped=bangwiCustomerMenuCategory==="All"?bangwiCustomerMenuCategories.map(c=>({name:c.name,items:rows.filter(x=>(x.category||"Menu")===c.name)})).filter(g=>g.items.length):[{name:bangwiCustomerMenuCategory,items:rows}];
  const card=x=>{const qty=bangwiCustomerCart[String(x.id)]?.quantity||0;return '<article class="customer-menu-card">'+(x.photoUrl?'<img loading="lazy" src="'+escapeAttr(x.photoUrl)+'" alt="'+escapeAttr(x.name)+'">':'<div style="height:110px;background:#f1ece2;display:grid;place-items:center;color:#a28b60;font-size:30px">B</div>')+'<div class="body"><div class="category">'+escapeAttr(x.category||"Menu")+'</div><h3>'+escapeAttr(x.name)+'</h3><div class="price">'+bangwiMoney(x.price)+'</div><div class="customer-item-action">'+(qty?'<div class="customer-qty"><button type="button" aria-label="Decrease quantity" onclick="bangwiCartChange(\''+x.id+'\',-1)">−</button><span>'+qty+'</span><button type="button" aria-label="Increase quantity" onclick="bangwiCartChange(\''+x.id+'\',1)">+</button></div>':'<span class="muted">Add to your order</span>')+'<button type="button" class="customer-add" onclick="bangwiCartAdd(\''+x.id+'\')">'+(qty?"Add more":"+ Add")+'</button></div></div></article>'};
- $("customerMenuItems").innerHTML=bangwiCustomerMenuCategory==="All"&&!search?grouped.map(g=>'<section class="customer-menu-group"><div class="customer-menu-group-head"><h2>'+escapeAttr(g.name)+'</h2><span>'+g.items.length+' dishes</span></div><div class="customer-menu-group-grid">'+g.items.map(card).join("")+'</div></section>').join(""):rows.map(card).join("")||'<div class="customer-menu-state">No dishes found. Try another category or search.</div>';
+ $("customerMenuItems").innerHTML=rows.map(card).join("")||'<div class="customer-menu-state">No dishes found. Try another category or search.</div>';
  const bar=$("customerCartBar"),qty=bangwiCartQty();bar.style.display=qty?"flex":"none";$("customerCartSummary").textContent=qty+" item"+(qty===1?"":"s")+" · "+bangwiMoney(bangwiCartTotal());
 }
 function renderBangwiCustomerCart(){
