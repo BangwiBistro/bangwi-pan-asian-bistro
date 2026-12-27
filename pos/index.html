@@ -1070,7 +1070,7 @@ function renderBangwiQrSlider(){
  let box=host.querySelector(".customer-qr-slides");if(!box){box=document.createElement("div");box.className="customer-qr-slides";host.prepend(box);}
  box.innerHTML=slides.map((x,i)=>'<div class="customer-qr-slide '+(i===bangwiQrSlideIndex?'active':'')+'"><img src="'+escapeAttr(x.image_url)+'" alt="'+escapeAttr(x.caption||"Bangwi Pan Asian Bistro")+'" loading="'+(i===0?'eager':'lazy')+'">'+(x.caption?'<div class="customer-qr-slide-caption">'+escapeAttr(x.caption)+'</div>':'')+'</div>').join("");
  dots.innerHTML=slides.map((x,i)=>'<button type="button" class="customer-qr-dot '+(i===bangwiQrSlideIndex?'active':'')+'" aria-label="Show picture '+(i+1)+'" onclick="showBangwiQrSlide('+i+')"></button>').join("");
- if(bangwiQrSlideTimer)clearInterval(bangwiQrSlideTimer);if(slides.length>1)bangwiQrSlideTimer=setInterval(()=>showBangwiQrSlide(bangwiQrSlideIndex+1),4500);
+ if(bangwiQrSlideTimer)clearInterval(bangwiQrSlideTimer);if(slides.length>1)bangwiQrSlideTimer=setInterval(()=>showBangwiQrSlide(bangwiQrSlideIndex+1),8000);
 }
 function showBangwiQrSlide(index){bangwiQrSlideIndex=index;renderBangwiQrSlider();}
 function changeBangwiQrSlide(delta){showBangwiQrSlide(bangwiQrSlideIndex+delta);}
