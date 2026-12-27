@@ -261,6 +261,13 @@ aside>div:last-child{color:#827764!important}
 #page-pos .notice{background:#f7f0e2!important;color:#6c5732!important;border:1px solid #e5d5b6!important}
 #page-pos .muted{color:#817663!important}
 
+
+.action-preparing,.action-ready,.action-complete{background:#f3f0e9!important;color:#514735!important;border:1px solid #d9d1c4!important}
+.action-preparing.is-current{background:#e7b84b!important;color:#241a05!important}
+.action-ready.is-current{background:#28744e!important;color:#fff!important}
+.action-complete.is-current{background:#2466a2!important;color:#fff!important}
+.order-status-notice{position:fixed;right:22px;bottom:22px;z-index:10000;background:#202020;color:#fff;padding:12px 18px;border:1px solid #b89552;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s}
+.order-status-notice.show{opacity:1}
 </style><script>try{if(new URLSearchParams(location.search).get("view")==="menu"&&new URLSearchParams(location.search).has("table_token"))document.documentElement.classList.add("customer-menu-mode")}catch(e){}</script></head>
 <body>
 <div id="customerMenuScreen"><div class="customer-menu-wrap">
@@ -301,8 +308,6 @@ aside>div:last-child{color:#827764!important}
  <nav id="ownerNav">
   <button onclick="showPage('overview',this)">◫ &nbsp; Owner overview</button>
   <button onclick="showPage('orders',this)">▤ &nbsp; Orders & order control</button>
-  <button onclick="showPage('attendance',this)">◷ &nbsp; Staff attendance</button>
-  <button onclick="showPage('salary',this)">₹ &nbsp; Salary & employee management</button>
   <button onclick="showPage('inventory',this)">▧ &nbsp; Inventory & costing</button>
   <button onclick="showPage('accounts',this)">₹ &nbsp; Expenses & P&L</button>
   <button onclick="showPage('reports',this)">▥ &nbsp; Reports & backup</button>
@@ -317,8 +322,6 @@ aside>div:last-child{color:#827764!important}
   <button onclick="showPage('loyalty',this)">♥ &nbsp; Loyalty Programme</button>
   <button onclick="showPage('menu',this)">☷ &nbsp; Menu Management</button>
   <button onclick="showPage('inventory',this)">▧ &nbsp; Inventory Management</button>
-  <button onclick="showPage('attendance',this)">◷ &nbsp; Staff Attendance</button>
-  <button onclick="showPage('salary',this)">₹ &nbsp; Salary Management</button>
  </nav>
  <div class="navlabel">KITCHEN</div>
  <nav id="kitchenNav"><button onclick="showPage('kitchen',this)">♨ &nbsp; Kitchen display</button></nav>
@@ -726,7 +729,8 @@ async function saveOrder(status){
 function renderOrders(){let visible=orders.filter(o=>o.status!=="Cancelled"),owner=bangwiOwnerControlsVisible();let html=visible.length?visible.map(o=>{let ownerActions=owner&&billPaymentState(o)!=="Paid"?'<button onclick="ownerEditOrder(\''+encodeURIComponent(o.id)+'\')">Edit order</button> <button style="background:#fff0ee;color:#9b3028;border-color:#e6b9b4" onclick="ownerDeleteOrder(\''+encodeURIComponent(o.id)+'\')">Delete order</button>':"";return '<div class="panel" style="margin:8px 0"><div class="row" style="justify-content:space-between"><b>'+escapeAttr(o.id)+' · '+escapeAttr(o.table||"—")+'</b><span class="status '+(o.status==="Ready"?"ready":o.status==="Preparing"?"preparing":o.status==="Completed"?"completed":"new")+'">'+escapeAttr(o.status)+'</span></div><div class="muted">'+new Date(o.date).toLocaleString()+' · '+escapeAttr(o.type)+' · '+escapeAttr(o.payment||"")+(o.customer?" · Customer: "+escapeAttr(o.customer):"")+(o.customerMobile?" · Mobile: "+escapeAttr(o.customerMobile):"")+'</div>'+(o.items||[]).map(i=>'<div class="lineitem"><span>'+escapeAttr(i.name)+' × '+i.qty+'</span><b>'+fmt(i.price*i.qty)+'</b></div>').join("")+'<div class="total grand"><span>Total</span><span>'+fmt(o.calc?.total||0)+'</span></div><div class="row no-print"><button class="action-kot" onclick="printKot(\''+o.id+'\')">Print KOT</button><button onclick="printBill(\''+o.id+'\')">Print Bill</button><button class="action-preparing" onclick="setStatus(\''+o.id+'\',\'Preparing\')">Preparing</button><button class="action-ready" onclick="setStatus(\''+o.id+'\',\'Ready\')">Ready</button><button class="action-complete" onclick="setStatus(\''+o.id+'\',\'Completed\')">Complete</button>'+ownerActions+'</div></div>'}).join(""):'<p class="muted">No active orders recorded.</p>';$("ordersList").innerHTML=html}
 async function ownerEditOrder(encoded){if(!await bangwiVerifyOwnerPassword())return;editRunningOrder(decodeURIComponent(encoded))}
 async function ownerDeleteOrder(encoded){if(!await bangwiVerifyOwnerPassword())return;let id=decodeURIComponent(encoded),o=orders.find(x=>x.id===id);if(!o)return;if(billPaymentState(o)!=="Unpaid"||billPaid(o)>0.009)return alert("This order has a payment record. Do not delete it; use the payment/refund process so the accounts remain accurate.");if(!confirm("Cancel order "+id+"? It will be hidden from active orders, with the cloud record retained if sync succeeds."))return;let old=o.status;o.status="Cancelled";persist();if(bangwiCloudReady&&o.cloud_id){let ok=await bangwiSyncBill(o);if(!ok){o.status=old;persist();renderAll();return alert("Cloud cancellation failed. The order has been restored.");}}renderAll()}
-function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll();if(bangwiCloudReady){if($("role").value==="kitchen")bangwiUpdateKitchenStatus(o);else bangwiSyncBill(o)}}
+function showOrderStatusNotice(id,status){let n=document.getElementById("orderStatusNotice");if(!n){n=document.createElement("div");n.id="orderStatusNotice";n.className="order-status-notice";document.body.appendChild(n)}n.textContent="Order "+id+" status updated to "+status;n.classList.add("show");clearTimeout(window.bangwiStatusNoticeTimer);window.bangwiStatusNoticeTimer=setTimeout(()=>n.classList.remove("show"),2600)}
+function setStatus(id,s){let o=orders.find(x=>x.id===id);if(!o)return;o.status=s;persist();renderAll();showOrderStatusNotice(id,s);if(bangwiCloudReady){if($("role").value==="kitchen")bangwiUpdateKitchenStatus(o);else bangwiSyncBill(o)}}
 function bangwiBillingUuid(){return crypto.randomUUID()}
 function bangwiOrderPayload(o){
  const c=o.calc||{},sub=Number(c.sub??(o.items||[]).reduce((n,x)=>n+Number(x.price||0)*Number(x.qty||0),0)),disc=Number(c.disc??(sub*Number(c.discountPercent||0)/100)),tax=Number(c.tax||0),total=Number(c.total??(sub-disc+tax));
