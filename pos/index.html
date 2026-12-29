@@ -1344,7 +1344,7 @@ async function loadBangwiQrOrders(){
  if(!bangwiSupabase||!bangwiCloudReady)return;
  const {data,error}=await bangwiSupabase.from("pos_orders")
   .select("*, pos_order_items(*), pos_dining_tables(table_name)")
-  .eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).eq("source","qr")
+  .eq("restaurant_id",BANGWI_CLOUD_CONFIG.RESTAURANT_ID).in("source",["qr","customer_app"])
   .order("created_at",{ascending:false}).limit(100);
  if(error){console.error("QR order refresh:",error);return;}
  renderBangwiQrOrders(data||[]);
